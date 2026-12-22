@@ -6,6 +6,8 @@ declare global {
   var prisma: PrismaClient | undefined;
 }
 
+let prismaClient: PrismaClient | undefined;
+
 function createPrismaClient() {
   const connectionString = process.env.DATABASE_URL;
   if (!connectionString) {
@@ -17,8 +19,13 @@ function createPrismaClient() {
   });
 }
 
-export const prisma = globalThis.prisma ?? createPrismaClient();
+export function getPrismaClient(): PrismaClient {
+  if (!prismaClient) {
+    prismaClient = globalThis.prisma ?? createPrismaClient();
+    if (process.env.NODE_ENV !== "production") {
+      globalThis.prisma = prismaClient;
+    }
+  }
 
-if (process.env.NODE_ENV !== "production") {
-  globalThis.prisma = prisma;
+  return prismaClient;
 }

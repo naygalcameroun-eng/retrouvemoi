@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { BrandMark, SiteFooter } from "../components/site-chrome";
 import { signOutOwner } from "../auth/actions";
-import { prisma } from "@/lib/prisma";
+import { getPrismaClient } from "@/lib/prisma";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
 
 export const metadata: Metadata = {
@@ -45,6 +45,7 @@ async function OwnerDashboard() {
     redirect("/connexion");
   }
 
+  const prisma = getPrismaClient();
   const profile = await prisma.user.findUnique({
     where: { authUserId: data.user.id },
     include: { tenant: true },

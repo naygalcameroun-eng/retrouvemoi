@@ -1,10 +1,10 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { prisma } from "@/lib/prisma";
 import { validateOwnerRegistration } from "@/lib/auth-validation";
 import { ensureOwnerProfile } from "@/lib/owner-profile";
 import { getSiteOrigin, getSupabaseConfig } from "@/lib/supabase-config";
+import { getPrismaClient } from "@/lib/prisma";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
 
 function getFormValue(formData: FormData, key: string): string {
@@ -87,6 +87,7 @@ export async function signInOwner(formData: FormData) {
     redirect("/connexion?status=credentials");
   }
 
+  const prisma = getPrismaClient();
   const profile = await prisma.user.findUnique({
     where: { authUserId: data.user.id },
     include: { tenant: true },

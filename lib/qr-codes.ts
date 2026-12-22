@@ -1,5 +1,5 @@
 import "server-only";
-import { prisma } from "@/lib/prisma";
+import { getPrismaClient } from "@/lib/prisma";
 import { generatePublicQrCode } from "@/lib/qr-code";
 import { isValidPublicQrCode } from "@/lib/qr-code-format";
 
@@ -9,7 +9,7 @@ type CreateQrCodeInput = {
 };
 
 export async function createQrCode({ tenantId, packId }: CreateQrCodeInput) {
-  return prisma.qrCode.create({
+  return getPrismaClient().qrCode.create({
     data: {
       tenantId,
       packId,
@@ -27,7 +27,7 @@ export async function isPublicQrCodeActive(publicCode: unknown): Promise<boolean
     return false;
   }
 
-  const qrCode = await prisma.qrCode.findUnique({
+  const qrCode = await getPrismaClient().qrCode.findUnique({
     where: { publicCode },
     select: { status: true },
   });

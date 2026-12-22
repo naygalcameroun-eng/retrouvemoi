@@ -2,7 +2,7 @@ import "server-only";
 
 import { randomBytes } from "node:crypto";
 import type { User as SupabaseUser } from "@supabase/supabase-js";
-import { prisma } from "@/lib/prisma";
+import { getPrismaClient } from "@/lib/prisma";
 import { validateOwnerIdentity } from "@/lib/auth-validation";
 
 function getMetadataString(metadata: unknown, key: string): string {
@@ -15,6 +15,7 @@ function getMetadataString(metadata: unknown, key: string): string {
 }
 
 export async function ensureOwnerProfile(authUser: SupabaseUser) {
+  const prisma = getPrismaClient();
   const existingProfile = await prisma.user.findUnique({
     where: { authUserId: authUser.id },
     include: { tenant: true },
