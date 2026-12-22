@@ -1,0 +1,220 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../app/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum TenantStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+enum UserRole {
+  SUPER_ADMIN
+  TENANT_ADMIN
+  OWNER
+}
+
+enum PackType {
+  SOLO
+  STUDENT
+  MOTO_TAXI
+  FAMILY
+  CUSTOM
+}
+
+enum PackStatus {
+  IN_STOCK
+  ACTIVATED
+  CANCELLED
+}
+
+enum QrCodeStatus {
+  IN_STOCK
+  LINKED
+  ACTIVE
+  BLOCKED
+}
+
+enum ObjectType {
+  CNI
+  PASSPORT
+  STUDENT_CARD
+  VEHICLE_DOCUMENTS
+  HELMET
+  PHONE
+  SUITCASE
+  KEYS
+  COMPUTER
+  OTHER
+}
+
+enum ReportStatus {
+  PENDING
+  CONFIRMED
+  FALSE
+}
+
+enum PaymentMethod {
+  MTN_MOMO
+  ORANGE_MONEY
+  CASH
+  OTHER
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+  REFUNDED
+}
+
+enum DeliveryStatus {
+  PENDING
+  PREPARING
+  SHIPPED
+  READY_FOR_PICKUP
+  DELIVERED
+  CANCELLED
+}
+
+model Tenant {
+  id                 String       @id @default(uuid()) @db.Uuid
+  name               String       @db.VarChar(120)
+  prefix             String       @unique @db.VarChar(12)
+  logoKey            String?      @map("logo_key") @db.VarChar(512)
+  subscriptionPlan   String?      @map("subscription_plan") @db.VarChar(64)
+  subscriptionStatus String?      @map("subscription_status") @db.VarChar(32)
+  status             TenantStatus @default(ACTIVE)
+  createdAt          DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  users   User[]
+  packs   Pack[]
+  qrCodes QrCode[]
+  reports Report[]
+  orders  Order[]
+
+  @@map("tenants")
+}
+
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  tenantId     String   @map("tenant_id") @db.Uuid
+  authUserId   String?  @unique @map("auth_user_id") @db.Uuid
+  name         String   @db.VarChar(160)
+  whatsapp     String   @db.VarChar(32)
+  email        String?  @db.VarChar(320)
+  passwordHash String?  @map("password_hash") @db.VarChar(255)
+  role         UserRole @default(OWNER)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  tenant     Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  ownedPacks Pack[] @relation("PackOwner")
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, whatsapp])
+  @@unique([tenantId, email])
+  @@index([tenantId, role])
+  @@map("users")
+}
+
+model Pack {
+  id          String     @id @default(uuid()) @db.Uuid
+  tenantId    String     @map("tenant_id") @db.Uuid
+  ownerId     String?    @map("owner_id") @db.Uuid
+  orderId     String?    @map("order_id") @db.Uuid
+  type        PackType
+  secretHash  String     @map("secret_hash") @db.VarChar(255)
+  status      PackStatus @default(IN_STOCK)
+  activatedAt DateTime?  @map("activated_at") @db.Timestamptz(3)
+  createdAt   DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  tenant  Tenant   @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  owner   User?    @relation("PackOwner", fields: [tenantId, ownerId], references: [tenantId, id], onDelete: Restrict)
+  order   Order?   @relation(fields: [tenantId, orderId], references: [tenantId, id], onDelete: Restrict)
+  qrCodes QrCode[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, status])
+  @@map("packs")
+}
+
+model QrCode {
+  id           String       @id @default(uuid()) @db.Uuid
+  tenantId     String       @map("tenant_id") @db.Uuid
+  packId       String       @map("pack_id") @db.Uuid
+  publicCode   String       @unique @map("public_code") @db.VarChar(64)
+  status       QrCodeStatus @default(IN_STOCK)
+  objectType   ObjectType?  @map("object_type")
+  objectLabel  String?      @map("object_label") @db.VarChar(120)
+  secretDetail String?      @map("secret_detail") @db.VarChar(500)
+  createdAt    DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  tenant  Tenant   @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  pack    Pack     @relation(fields: [tenantId, packId], references: [tenantId, id], onDelete: Restrict)
+  reports Report[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, packId, status])
+  @@map("qr_codes")
+}
+
+model Report {
+  id                  String       @id @default(uuid()) @db.Uuid
+  tenantId            String       @map("tenant_id") @db.Uuid
+  qrCodeId            String       @map("qr_code_id") @db.Uuid
+  photoObjectKey      String       @map("photo_object_key") @db.VarChar(512)
+  locationDescription String       @map("location_description") @db.VarChar(500)
+  foundAt             DateTime     @map("found_at") @db.Timestamptz(3)
+  message             String       @db.Text
+  contactFinder       String?      @map("contact_finder") @db.VarChar(32)
+  contactConsent      Boolean      @default(false) @map("contact_consent")
+  gpsConsent          Boolean      @default(false) @map("gps_consent")
+  latitude            Decimal?     @db.Decimal(9, 6)
+  longitude           Decimal?     @db.Decimal(9, 6)
+  status              ReportStatus @default(PENDING)
+  reviewedAt          DateTime?    @map("reviewed_at") @db.Timestamptz(3)
+  createdAt           DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  qrCode QrCode @relation(fields: [tenantId, qrCodeId], references: [tenantId, id], onDelete: Restrict)
+
+  @@index([tenantId, status, createdAt])
+  @@index([tenantId, qrCodeId, createdAt])
+  @@map("signalements")
+}
+
+model Order {
+  id               String         @id @default(uuid()) @db.Uuid
+  tenantId         String         @map("tenant_id") @db.Uuid
+  customerName     String         @map("customer_name") @db.VarChar(160)
+  customerWhatsapp String         @map("customer_whatsapp") @db.VarChar(32)
+  customerEmail    String?        @map("customer_email") @db.VarChar(320)
+  packType         PackType       @map("pack_type")
+  quantity         Int
+  amountXaf        Int            @map("amount_xaf")
+  paymentMethod    PaymentMethod? @map("payment_method")
+  paymentStatus    PaymentStatus  @default(PENDING) @map("payment_status")
+  deliveryStatus   DeliveryStatus @default(PENDING) @map("delivery_status")
+  customLogoKey    String?        @map("custom_logo_key") @db.VarChar(512)
+  primaryColor     String?        @map("primary_color") @db.VarChar(7)
+  secondaryColor   String?        @map("secondary_color") @db.VarChar(7)
+  createdAt        DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  packs  Pack[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, deliveryStatus, createdAt])
+  @@index([tenantId, paymentStatus])
+  @@map("commandes")
+}
