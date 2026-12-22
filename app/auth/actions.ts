@@ -88,10 +88,23 @@ export async function signInOwner(formData: FormData) {
   }
 
   const prisma = getPrismaClient();
-  const profile = await prisma.user.findUnique({
+  let profile = await prisma.user.findUnique({
     where: { authUserId: data.user.id },
     include: { tenant: true },
   });
+
+  if (!profile) {
+    try {
+      profile = await ensureOwnerProfile(data.user);
+    } catch (profileError) {
+      console.error("Owner profile provisioning during sign-in failed.", profileError);
+      const { error: signOutError } = await supabase.auth.signOut();
+      if (signOutError) {
+        throw signOutError;
+      }
+      redirect("/connexion?status=profile-error");
+    }
+  }
 
   if (!profile || profile.role !== "OWNER") {
     const { error: signOutError } = await supabase.auth.signOut();
