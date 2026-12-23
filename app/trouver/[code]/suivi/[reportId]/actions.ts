@@ -39,7 +39,7 @@ export async function sendFinderChatMessage(formData: FormData) {
   const prisma = getPrismaClient();
   const messageResult = await prisma.$transaction(async (transaction) => {
     const reportLockKey = `report:${reportId}`;
-    await transaction.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${reportLockKey}))`;
+    await transaction.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${reportLockKey}))`;
     const report = await transaction.report.findFirst({
       where: {
         id: reportId,

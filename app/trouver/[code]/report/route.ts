@@ -239,7 +239,7 @@ export async function POST(
     reportId = await prisma.$transaction(async (transaction) => {
       const lockKeys = [qrCode.id, ...(ipHash ? [ipHash] : [])].sort();
       for (const lockKey of lockKeys) {
-        await transaction.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`;
+        await transaction.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`;
       }
 
       const recentCount = await transaction.report.count({

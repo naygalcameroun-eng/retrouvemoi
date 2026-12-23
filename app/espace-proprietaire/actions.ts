@@ -268,7 +268,7 @@ export async function reviewOwnerReport(formData: FormData) {
   const reviewResult = await prisma.$transaction(async (transaction) => {
     const lockKeys = [`report:${reportId}`, ...(phoneHash ? [`phone:${phoneHash}`] : [])].sort();
     for (const lockKey of lockKeys) {
-      await transaction.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`;
+      await transaction.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`;
     }
 
     const result = await transaction.report.updateMany({
@@ -344,7 +344,7 @@ export async function sendOwnerReportMessage(formData: FormData) {
   const { profile, prisma } = await requireOwnerSession();
   const report = await prisma.$transaction(async (transaction) => {
     const reportLockKey = `report:${reportId}`;
-    await transaction.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${reportLockKey}))`;
+    await transaction.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${reportLockKey}))`;
     const availableReport = await transaction.report.findFirst({
       where: {
         id: reportId,

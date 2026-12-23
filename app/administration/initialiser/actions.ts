@@ -30,7 +30,7 @@ export async function bootstrapFirstSuperAdmin(formData: FormData) {
 
   const result = await prisma.$transaction(async (transaction) => {
     const lockKey = "super-admin-bootstrap-v1";
-    await transaction.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`;
+    await transaction.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`;
 
     const updatedProfile = await transaction.user.updateMany({
       where: {
