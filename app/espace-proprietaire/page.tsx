@@ -5,13 +5,13 @@ import { Suspense } from "react";
 import { BrandMark, SiteFooter } from "../components/site-chrome";
 import { signOutOwner } from "../auth/actions";
 import {
-  claimOwnerPack,
   updateOwnerBadge,
   updateOwnerProfile,
   reviewOwnerReport,
 } from "./actions";
-import OwnerBadgeActivation from "./owner-badge-activation";
+import OwnerPackActivation from "./owner-pack-activation";
 import { OWNER_OBJECT_TYPE_OPTIONS, getOwnerObjectTypeLabel } from "@/lib/owner-dashboard-validation";
+import { isValidPublicQrCode } from "@/lib/qr-code-format";
 import { requireOwnerSession } from "@/lib/owner-session";
 
 export const metadata: Metadata = {
@@ -20,22 +20,20 @@ export const metadata: Metadata = {
 };
 
 type OwnerSpacePageProps = {
-  searchParams: Promise<{ status?: string }>;
+  searchParams: Promise<{ status?: string; activationCode?: string }>;
 };
 
 const feedbackMessages: Record<string, { tone: "success" | "error"; text: string }> = {
-  "pack-claimed": { tone: "success", text: "Votre pack est maintenant rattaché à votre espace. Vous pouvez activer ses badges en scannant leurs QR." },
-  "pack-code-invalid": { tone: "error", text: "Le code du pack doit contenir 32 caractères hexadécimaux." },
-  "pack-claim-unavailable": { tone: "error", text: "Ce code ne correspond pas à un pack disponible pour votre espace." },
   "profile-saved": { tone: "success", text: "Vos coordonnées ont été mises à jour." },
   "profile-name": { tone: "error", text: "Le nom doit contenir entre 2 et 160 caractères." },
   "profile-whatsapp": { tone: "error", text: "Saisissez un numéro WhatsApp valide, avec 7 à 15 chiffres." },
   "profile-save-failed": { tone: "error", text: "Les coordonnées n’ont pas pu être enregistrées. Réessayez." },
   "badge-saved": { tone: "success", text: "Les informations du badge ont été enregistrées." },
-  "badge-activated": { tone: "success", text: "Votre badge est activé. Sa page est maintenant accessible après scan." },
-  "activation-already-active": { tone: "success", text: "Ce badge est déjà activé." },
-  "activation-invalid": { tone: "error", text: "Le code du QR est invalide. Scannez le badge ou saisissez les 32 caractères imprimés dessous." },
-  "activation-unavailable": { tone: "error", text: "Ce badge n’est pas attribué à votre compte ou ne peut pas être activé." },
+  "pack-activated": { tone: "success", text: "Le pack est activé. Tous ses badges sont maintenant utilisables." },
+  "pack-already-active": { tone: "success", text: "Ce pack est déjà activé." },
+  "pack-activation-invalid": { tone: "error", text: "Scannez un QR valide et saisissez le code secret du pack (12 à 72 caractères)." },
+  "pack-secret-invalid": { tone: "error", text: "Le code secret ne correspond pas à ce pack." },
+  "pack-activation-unavailable": { tone: "error", text: "Ce pack n’est pas disponible pour ce compte ou ne peut pas être activé." },
   "badge-not-found": { tone: "error", text: "Ce badge ne vous est pas attribué ou n’est plus disponible." },
   "object-type": { tone: "error", text: "Choisissez un type d’objet dans la liste." },
   "object-label": { tone: "error", text: "Le nom de l’objet ne peut pas dépasser 120 caractères." },
@@ -46,7 +44,7 @@ const feedbackMessages: Record<string, { tone: "success" | "error"; text: string
 };
 
 const badgeStatusLabels = {
-  IN_STOCK: "À activer",
+  IN_STOCK: "Pack à activer",
   LINKED: "En attente d’activation",
   ACTIVE: "Actif",
   BLOCKED: "Suspendu",
@@ -113,7 +111,7 @@ export default function OwnerSpacePage({ searchParams }: OwnerSpacePageProps) {
 
 async function OwnerDashboard({ searchParams }: OwnerSpacePageProps) {
   await connection();
-  const [{ status }, { profile, prisma }] = await Promise.all([
+  const [{ status, activationCode }, { profile, prisma }] = await Promise.all([
     searchParams,
     requireOwnerSession(),
   ]);
@@ -177,8 +175,6 @@ async function OwnerDashboard({ searchParams }: OwnerSpacePageProps) {
 
       <nav className="owner-dashboard-nav" aria-label="Navigation de l’espace propriétaire">
         <a href="#apercu">Vue d’ensemble</a>
-        <a href="#rattacher-pack">Rattacher un pack</a>
-        <a href="#activation">Activer un badge</a>
         <a href="#badges">Mes badges</a>
         <a href="#signalements">Signalements</a>
         <a href="#profil">Mon profil</a>
@@ -216,51 +212,19 @@ async function OwnerDashboard({ searchParams }: OwnerSpacePageProps) {
         </div>
       </section>
 
-      <section id="rattacher-pack" className="owner-section" aria-labelledby="owner-claim-pack-heading">
+      <section id="activation" className="owner-pack-activation-entry" aria-labelledby="owner-activation-heading">
         <div className="owner-section-heading">
           <div>
             <p className="section-kicker">Après votre achat</p>
-            <h2 id="owner-claim-pack-heading">Rattacher un pack</h2>
+            <h2 id="owner-activation-heading">Activer un pack</h2>
+            <p>Scannez un badge et entrez le code secret du pack. Un seul QR active tous les badges du pack.</p>
           </div>
         </div>
-        <div className="owner-pack-claim-panel">
-          <div>
-            <h3>Vous avez reçu un pack RetrouveMoi ?</h3>
-            <p>
-              Saisissez le code de rattachement fourni à l’intérieur du pack.
-              Une fois rattachés, ses badges apparaîtront dans votre espace et
-              vous pourrez les activer en scannant leurs QR.
-            </p>
-          </div>
-          <form action={claimOwnerPack} className="owner-form owner-pack-claim-form">
-            <label>
-              Code de rattachement
-              <input
-                autoCapitalize="characters"
-                autoComplete="off"
-                maxLength={40}
-                name="claimCode"
-                placeholder="32 caractères"
-                required
-                spellCheck={false}
-                type="text"
-              />
-            </label>
-            <button className="owner-button owner-button-primary" type="submit">
-              Rattacher mon pack
-            </button>
-          </form>
-        </div>
-      </section>
-
-      <section id="activation" className="owner-section" aria-labelledby="owner-activation-heading">
-        <div className="owner-section-heading">
-          <div>
-            <p className="section-kicker">Votre nouveau badge</p>
-            <h2 id="owner-activation-heading">Activer un badge</h2>
-          </div>
-        </div>
-        <OwnerBadgeActivation />
+        <OwnerPackActivation
+          initialPublicCode={
+            isValidPublicQrCode(activationCode) ? activationCode : undefined
+          }
+        />
       </section>
 
       <section id="badges" className="owner-section" aria-labelledby="owner-badges-heading">
@@ -276,8 +240,8 @@ async function OwnerDashboard({ searchParams }: OwnerSpacePageProps) {
             <span className="owner-empty-icon" aria-hidden="true">⌑</span>
             <h3>Vos badges apparaîtront ici</h3>
             <p>
-              Aucun badge n’est encore attribué à votre espace. Une fois votre pack
-              rattaché à votre compte, vous pourrez scanner ses QR et activer vos badges ici.
+              Aucun badge n’est encore attribué à votre espace. Après l’achat,
+              scannez un QR du pack et saisissez son code secret pour l’activer.
             </p>
           </div>
         ) : (
@@ -303,9 +267,7 @@ async function OwnerDashboard({ searchParams }: OwnerSpacePageProps) {
                   ) : badge.status === "BLOCKED" ? (
                     <p className="owner-badge-note">Ce badge est suspendu et ne peut pas être activé.</p>
                   ) : (
-                    <Link className="owner-badge-public-link" href="#activation">
-                      Scanner pour activer <span aria-hidden="true">↓</span>
-                    </Link>
+                    <p className="owner-badge-note">Activez le pack pour rendre ses badges utilisables.</p>
                   )}
 
                   <details className="owner-edit-details">
@@ -416,6 +378,14 @@ async function OwnerDashboard({ searchParams }: OwnerSpacePageProps) {
                       </div>
                     )}
                   </dl>
+                  <Link
+                    className="owner-report-photo-link"
+                    href={`/api/owner/reports/${report.id}/photo`}
+                    rel="noreferrer"
+                    target="_blank"
+                  >
+                    Voir la photo privée
+                  </Link>
                   {report.status === "PENDING" && (
                     <form action={reviewOwnerReport} className="owner-report-actions">
                       <input name="reportId" type="hidden" value={report.id} />

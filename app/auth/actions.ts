@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { validateOwnerRegistration } from "@/lib/auth-validation";
 import { ensureOwnerProfile } from "@/lib/owner-profile";
 import { getSiteOrigin, getSupabaseConfig } from "@/lib/supabase-config";
+import { getSafeOwnerReturnPath } from "@/lib/owner-redirect";
 import { getPrismaClient } from "@/lib/prisma";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
 
@@ -68,6 +69,7 @@ export async function createOwnerAccount(formData: FormData) {
 export async function signInOwner(formData: FormData) {
   const email = getFormValue(formData, "email").trim().toLowerCase();
   const password = getFormValue(formData, "password");
+  const nextPath = getSafeOwnerReturnPath(getFormValue(formData, "next"));
 
   if (!email || !password) {
     redirect("/connexion?status=invalid");
@@ -122,7 +124,7 @@ export async function signInOwner(formData: FormData) {
     redirect("/connexion?status=inactive");
   }
 
-  redirect("/espace-proprietaire");
+  redirect(nextPath ?? "/espace-proprietaire");
 }
 
 export async function signOutOwner() {

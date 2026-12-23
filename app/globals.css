@@ -1320,6 +1320,196 @@ a {
   margin-top: 26px;
 }
 
+.public-flow-card {
+  display: flex;
+  width: min(100%, 720px);
+  flex-direction: column;
+  padding: 34px clamp(20px, 5vw, 42px) 38px;
+  border: 1px solid #e6ece5;
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 24px 70px #19394312;
+}
+
+.public-flow-card .section-kicker {
+  margin: 34px 0 10px;
+}
+
+.public-flow-card h1 {
+  margin: 0;
+  font-size: clamp(26px, 5vw, 36px);
+  font-weight: 680;
+  line-height: 1.18;
+  letter-spacing: -0.045em;
+}
+
+.public-flow-description {
+  max-width: 580px;
+  margin: 12px 0 22px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.75;
+}
+
+.public-flow-loading {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.public-flow-alternate {
+  margin: 22px 0 0;
+  padding-top: 18px;
+  border-top: 1px solid #edf1ec;
+  color: #647779;
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.public-flow-alternate a,
+.owner-report-photo-link {
+  color: #4b7c28;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.finder-form {
+  display: grid;
+  gap: 17px;
+}
+
+.finder-field {
+  display: grid;
+  gap: 7px;
+  color: #435b5e;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.finder-field > span {
+  color: #b34332;
+}
+
+.finder-field input:not([type="file"]),
+.finder-field textarea {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid #dce5dc;
+  border-radius: 8px;
+  background: #fff;
+  color: #203d41;
+  font: inherit;
+}
+
+.finder-field textarea {
+  min-height: 92px;
+  resize: vertical;
+}
+
+.finder-field input[type="file"] {
+  width: 100%;
+  padding: 12px;
+  border: 1px dashed #cbd9c7;
+  border-radius: 8px;
+  background: #f9fbf7;
+  color: #52696a;
+  font: inherit;
+}
+
+.finder-field small {
+  color: #748586;
+  font-size: 10px;
+  font-weight: 400;
+  line-height: 1.6;
+}
+
+.finder-consent {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  color: #53696b;
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.finder-consent input {
+  flex: 0 0 auto;
+  margin: 2px 0 0;
+  accent-color: #5b8735;
+}
+
+.finder-gps-fields {
+  display: grid;
+  gap: 13px;
+  padding: 15px;
+  border: 1px solid #e5ebe4;
+  border-radius: 9px;
+}
+
+.finder-gps-fields legend {
+  padding: 0 5px;
+  color: #435b5e;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.finder-gps-fields > div {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.finder-challenge {
+  max-width: 280px;
+}
+
+.finder-honeypot {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+}
+
+.finder-submit {
+  width: 100%;
+  cursor: pointer;
+}
+
+.finder-privacy {
+  margin: -4px 0 0;
+  color: #748586;
+  font-size: 10px;
+  line-height: 1.65;
+  text-align: center;
+}
+
+.finder-feedback {
+  margin: 0 0 18px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.finder-feedback-success {
+  background: #f1f8e9;
+  color: #4c6e2d;
+}
+
+.finder-feedback-error {
+  background: #fff2ef;
+  color: #a94436;
+}
+
+.owner-report-photo-link {
+  display: inline-block;
+  margin: 0 0 14px;
+  font-size: 11px;
+}
+
 @media (max-width: 760px) {
   .section-wrap,
   .site-header,
@@ -2181,96 +2371,74 @@ a {
   letter-spacing: -0.045em;
 }
 
-.owner-pack-claim-panel {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(240px, 0.8fr);
-  align-items: center;
-  gap: 24px;
+.owner-pack-activation-entry {
+  margin-top: 32px;
   padding: 22px;
   border: 1px solid #e5ebe4;
   border-radius: 12px;
   background: #fff;
 }
 
-.owner-pack-claim-panel h3 {
-  margin: 0;
-  font-size: 15px;
-  font-weight: 700;
+.owner-pack-activation-entry .owner-section-heading {
+  margin-bottom: 13px;
 }
 
-.owner-pack-claim-panel p {
-  max-width: 560px;
+.owner-pack-activation-entry .owner-section-heading p:not(.section-kicker) {
+  max-width: 620px;
   margin: 8px 0 0;
   color: #718283;
   font-size: 11px;
   line-height: 1.7;
 }
 
-.owner-pack-claim-form {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.owner-activation-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
-  align-items: start;
-  gap: 18px;
-}
-
-.owner-activation-copy {
-  padding: 22px;
+.owner-pack-activation-panel {
+  margin-top: 16px;
+  padding: 16px;
   border: 1px solid #e5ebe4;
-  border-radius: 12px;
-  background: #fff;
+  border-radius: 10px;
+  background: #fbfcf9;
 }
 
-.owner-activation-copy h3 {
+.owner-pack-activation-panel > p {
+  max-width: 620px;
   margin: 0;
-  font-size: 17px;
-  font-weight: 700;
-}
-
-.owner-activation-copy ol {
-  display: grid;
-  gap: 12px;
-  margin: 17px 0;
-  padding-left: 20px;
   color: #53696b;
   font-size: 12px;
   line-height: 1.65;
 }
 
-.owner-activation-copy > p:last-child {
-  margin: 0;
-  color: #748586;
-  font-size: 11px;
-  line-height: 1.65;
+.owner-pack-activation-panel .scanner-panel {
+  width: min(100%, 520px);
+  margin-top: 14px;
+  justify-self: start;
 }
 
-.owner-activation-tool .scanner-panel {
-  width: 100%;
-  justify-self: stretch;
+.owner-pack-secret-form {
+  display: grid;
+  max-width: 520px;
+  gap: 12px;
+  margin-top: 14px;
 }
 
-.owner-activation-confirmation {
-  margin-top: 12px;
-  padding: 15px;
-  border: 1px solid #dce9c7;
-  border-radius: 10px;
-  background: #f5faeb;
-}
-
-.owner-activation-confirmation p {
-  margin: 0 0 12px;
-  color: #4c6e2d;
+.owner-pack-secret-form > label {
+  display: grid;
+  gap: 7px;
+  color: #435b5e;
   font-size: 12px;
+  font-weight: 650;
 }
 
-.owner-activation-confirmation > div {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 9px;
+.owner-pack-secret-form input {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid #dce5dc;
+  border-radius: 8px;
+  background: #fff;
+  font: inherit;
+}
+
+.owner-activation-cancel {
+  margin-top: 12px;
 }
 
 .owner-tenant-label,
@@ -2780,13 +2948,15 @@ a {
     margin-top: 36px;
   }
 
-  .owner-pack-claim-panel {
-    grid-template-columns: 1fr;
-    gap: 16px;
+  .owner-pack-activation-entry {
     padding: 18px;
   }
 
-  .owner-activation-layout {
+  .public-flow-card {
+    padding: 26px 20px 28px;
+  }
+
+  .finder-gps-fields > div {
     grid-template-columns: 1fr;
   }
 

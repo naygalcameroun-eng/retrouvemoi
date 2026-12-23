@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { getPrismaClient } from "@/lib/prisma";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
 
-export async function requireOwnerSession() {
+export async function requireOwnerSession(options?: { redirectTo?: string }) {
   const supabase = await createSupabaseServerClient({ readOnly: true });
   if (!supabase) {
     redirect("/connexion?status=configuration");
@@ -12,7 +12,10 @@ export async function requireOwnerSession() {
 
   const { data, error } = await supabase.auth.getUser();
   if (error || !data.user) {
-    redirect("/connexion");
+    const next = options?.redirectTo
+      ? `?next=${encodeURIComponent(options.redirectTo)}`
+      : "";
+    redirect(`/connexion${next}`);
   }
 
   const prisma = getPrismaClient();

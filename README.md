@@ -12,4 +12,8 @@ L'inscription et la connexion utilisent Supabase Auth. Les mots de passe restent
 
 Utiliser uniquement la clé publique/anon de Supabase dans `NEXT_PUBLIC_SUPABASE_ANON_KEY`. Ne jamais exposer une clé `service_role`.
 
-Chaque inscription crée un espace propriétaire et un tenant associé. La création et l'activation des packs et QR restent réservées au Super Admin.
+Pour les signalements Finder, ajouter `SUPABASE_SERVICE_ROLE_KEY` comme variable secrète côté serveur (jamais avec un préfixe `NEXT_PUBLIC_`) et créer dans Supabase Storage un bucket privé nommé `finder-reports`. Les photos sont limitées à 3 Mo; seul le propriétaire authentifié reçoit un lien temporaire pour les consulter. Ne rendez pas ce bucket public.
+
+Chaque inscription crée un espace propriétaire et un tenant associé. Le Super Admin prépare et attribue les packs; le propriétaire active ensuite tout un pack en scannant l'un de ses QR et en saisissant le code secret fourni avec le pack. Le code doit être généré et son hash bcrypt enregistré dans `packs.secret_hash`.
+
+Les QR actifs ouvrent le formulaire public de signalement. Ce formulaire accepte aussi les QR de packs non activés, afin qu'un objet égaré avant activation puisse quand même être signalé.

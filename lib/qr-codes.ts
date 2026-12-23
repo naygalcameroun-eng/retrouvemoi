@@ -22,15 +22,34 @@ export async function createQrCode({ tenantId, packId }: CreateQrCodeInput) {
   });
 }
 
-export async function isPublicQrCodeActive(publicCode: unknown): Promise<boolean> {
+export type PublicQrCodeState = "ACTIVE" | "INACTIVE" | "UNAVAILABLE";
+
+export async function getPublicQrCodeState(
+  publicCode: unknown,
+): Promise<PublicQrCodeState> {
   if (!isValidPublicQrCode(publicCode)) {
-    return false;
+    return "UNAVAILABLE";
   }
 
   const qrCode = await getPrismaClient().qrCode.findUnique({
     where: { publicCode },
-    select: { status: true },
+    select: {
+      status: true,
+      pack: { select: { status: true } },
+    },
   });
 
-  return qrCode?.status === "ACTIVE";
+  if (
+    !qrCode ||
+    qrCode.status === "BLOCKED" ||
+    qrCode.pack.status === "CANCELLED"
+  ) {
+    return "UNAVAILABLE";
+  }
+
+  if (qrCode.pack.status !== "ACTIVATED") {
+    return "INACTIVE";
+  }
+
+  return qrCode.status === "ACTIVE" ? "ACTIVE" : "UNAVAILABLE";
 }

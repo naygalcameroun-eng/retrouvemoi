@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { SiteFooter, SiteHeader } from "../components/site-chrome";
 import { AuthMessage } from "../auth/auth-message";
 import { signInOwner } from "../auth/actions";
+import { getSafeOwnerReturnPath } from "@/lib/owner-redirect";
 
 export const metadata: Metadata = {
   title: "Connexion propriétaire — RetrouveMoi",
@@ -11,7 +12,7 @@ export const metadata: Metadata = {
 };
 
 type LoginPageProps = {
-  searchParams: Promise<{ status?: string }>;
+  searchParams: Promise<{ status?: string; next?: string }>;
 };
 
 export default function LoginPage({ searchParams }: LoginPageProps) {
@@ -34,32 +35,9 @@ export default function LoginPage({ searchParams }: LoginPageProps) {
           <Suspense fallback={null}>
             <AuthMessage page="login" searchParams={searchParams} />
           </Suspense>
-          <form action={signInOwner} className="auth-form">
-            <div className="auth-field">
-              <label htmlFor="login-email">Adresse e-mail</label>
-              <input
-                autoComplete="email"
-                id="login-email"
-                maxLength={320}
-                name="email"
-                required
-                type="email"
-              />
-            </div>
-            <div className="auth-field">
-              <label htmlFor="login-password">Mot de passe</label>
-              <input
-                autoComplete="current-password"
-                id="login-password"
-                name="password"
-                required
-                type="password"
-              />
-            </div>
-            <button className="button button-primary auth-submit" type="submit">
-              Accéder à mon espace <span aria-hidden="true">→</span>
-            </button>
-          </form>
+          <Suspense fallback={null}>
+            <LoginForm searchParams={searchParams} />
+          </Suspense>
           <p className="auth-switch">
             Pas encore de compte ? <Link href="/inscription">Créer un compte</Link>
           </p>
@@ -67,5 +45,40 @@ export default function LoginPage({ searchParams }: LoginPageProps) {
       </section>
       <SiteFooter />
     </main>
+  );
+}
+
+async function LoginForm({ searchParams }: LoginPageProps) {
+  const { next } = await searchParams;
+  const nextPath = getSafeOwnerReturnPath(next);
+
+  return (
+    <form action={signInOwner} className="auth-form">
+      {nextPath && <input name="next" type="hidden" value={nextPath} />}
+      <div className="auth-field">
+        <label htmlFor="login-email">Adresse e-mail</label>
+        <input
+          autoComplete="email"
+          id="login-email"
+          maxLength={320}
+          name="email"
+          required
+          type="email"
+        />
+      </div>
+      <div className="auth-field">
+        <label htmlFor="login-password">Mot de passe</label>
+        <input
+          autoComplete="current-password"
+          id="login-password"
+          name="password"
+          required
+          type="password"
+        />
+      </div>
+      <button className="button button-primary auth-submit" type="submit">
+        Accéder à mon espace <span aria-hidden="true">→</span>
+      </button>
+    </form>
   );
 }

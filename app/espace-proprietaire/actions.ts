@@ -4,8 +4,8 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { validateOwnerContact } from "@/lib/auth-validation";
 import { validateOwnerBadgeDetails } from "@/lib/owner-dashboard-validation";
-import { hashPackClaimCode } from "@/lib/pack-claim-code";
 import { isValidPublicQrCode } from "@/lib/qr-code-format";
+import { verifyPackSecretCode } from "@/lib/pack-secret-code";
 import { requireOwnerSession } from "@/lib/owner-session";
 
 function getFormValue(formData: FormData, key: string): string {
@@ -19,162 +19,95 @@ function isUuid(value: string): boolean {
   );
 }
 
-export async function claimOwnerPack(formData: FormData) {
-  const secretHash = hashPackClaimCode(getFormValue(formData, "claimCode"));
-  if (!secretHash) {
-    redirect("/espace-proprietaire?status=pack-code-invalid#rattacher-pack");
+export async function activateOwnerPack(formData: FormData) {
+  const publicCode = getFormValue(formData, "publicCode");
+  const secretCode = getFormValue(formData, "secretCode").trim();
+  if (!isValidPublicQrCode(publicCode) || secretCode.length < 12 || secretCode.length > 72) {
+    redirect("/espace-proprietaire?status=pack-activation-invalid#activation");
   }
 
-  const { profile, prisma } = await requireOwnerSession();
-  const claimed = await prisma.$transaction(async (transaction) => {
-    const pack = await transaction.pack.findFirst({
-      where: {
-        tenantId: profile.tenantId,
-        secretHash,
-        ownerId: null,
-        status: "IN_STOCK",
+  const { profile, prisma } = await requireOwnerSession({
+    redirectTo: `/activation/${publicCode}`,
+  });
+  const qrCode = await prisma.qrCode.findFirst({
+    where: { tenantId: profile.tenantId, publicCode },
+    select: {
+      status: true,
+      packId: true,
+      pack: {
+        select: {
+          ownerId: true,
+          secretHash: true,
+          status: true,
+        },
       },
-      select: { id: true },
-    });
+    },
+  });
 
-    if (!pack) {
-      return false;
-    }
+  if (
+    !qrCode ||
+    qrCode.status === "BLOCKED" ||
+    qrCode.pack.status === "CANCELLED" ||
+    (qrCode.pack.ownerId !== null && qrCode.pack.ownerId !== profile.id)
+  ) {
+    redirect("/espace-proprietaire?status=pack-activation-unavailable#activation");
+  }
 
-    const availableBadgeCount = await transaction.qrCode.count({
-      where: {
-        tenantId: profile.tenantId,
-        packId: pack.id,
-        status: { in: ["IN_STOCK", "LINKED"] },
-      },
-    });
-    if (availableBadgeCount === 0) {
-      return false;
-    }
+  if (qrCode.pack.status === "ACTIVATED") {
+    redirect("/espace-proprietaire?status=pack-already-active#activation");
+  }
 
+  if (!(await verifyPackSecretCode(secretCode, qrCode.pack.secretHash))) {
+    redirect("/espace-proprietaire?status=pack-secret-invalid#activation");
+  }
+
+  const activationStatus = await prisma.$transaction(async (transaction) => {
     const result = await transaction.pack.updateMany({
       where: {
-        id: pack.id,
+        id: qrCode.packId,
         tenantId: profile.tenantId,
-        secretHash,
-        ownerId: null,
         status: "IN_STOCK",
+        OR: [{ ownerId: null }, { ownerId: profile.id }],
       },
-      data: { ownerId: profile.id },
+      data: {
+        ownerId: profile.id,
+        status: "ACTIVATED",
+        activatedAt: new Date(),
+      },
     });
 
     if (result.count !== 1) {
-      return false;
+      const currentPack = await transaction.pack.findFirst({
+        where: { id: qrCode.packId, tenantId: profile.tenantId },
+        select: { ownerId: true, status: true },
+      });
+
+      return currentPack?.ownerId === profile.id && currentPack.status === "ACTIVATED"
+        ? "already-active"
+        : "unavailable";
     }
 
     await transaction.qrCode.updateMany({
       where: {
         tenantId: profile.tenantId,
-        packId: pack.id,
-        status: "IN_STOCK",
-      },
-      data: { status: "LINKED" },
-    });
-
-    return true;
-  });
-
-  if (!claimed) {
-    redirect("/espace-proprietaire?status=pack-claim-unavailable#rattacher-pack");
-  }
-
-  revalidatePath("/espace-proprietaire");
-  redirect("/espace-proprietaire?status=pack-claimed#rattacher-pack");
-}
-
-export async function activateOwnerBadge(formData: FormData) {
-  const publicCode = getFormValue(formData, "publicCode");
-  if (!isValidPublicQrCode(publicCode)) {
-    redirect("/espace-proprietaire?status=activation-invalid#activation");
-  }
-
-  const { profile, prisma } = await requireOwnerSession();
-  const activationStatus = await prisma.$transaction(async (transaction) => {
-    const qrCode = await transaction.qrCode.findFirst({
-      where: {
-        tenantId: profile.tenantId,
-        publicCode,
+        packId: qrCode.packId,
         status: { in: ["IN_STOCK", "LINKED"] },
-        pack: {
-          is: {
-            tenantId: profile.tenantId,
-            ownerId: profile.id,
-            status: { in: ["IN_STOCK", "ACTIVATED"] },
-          },
-        },
-      },
-      select: { id: true, packId: true },
-    });
-
-    if (!qrCode) {
-      const activeBadge = await transaction.qrCode.findFirst({
-        where: {
-          tenantId: profile.tenantId,
-          publicCode,
-          status: "ACTIVE",
-          pack: {
-            is: {
-              tenantId: profile.tenantId,
-              ownerId: profile.id,
-            },
-          },
-        },
-        select: { id: true },
-      });
-
-      return activeBadge ? "already-active" : "unavailable";
-    }
-
-    const result = await transaction.qrCode.updateMany({
-      where: {
-        id: qrCode.id,
-        tenantId: profile.tenantId,
-        status: { in: ["IN_STOCK", "LINKED"] },
-        pack: {
-          is: {
-            tenantId: profile.tenantId,
-            ownerId: profile.id,
-            status: { in: ["IN_STOCK", "ACTIVATED"] },
-          },
-        },
       },
       data: { status: "ACTIVE" },
-    });
-
-    if (result.count !== 1) {
-      return "unavailable";
-    }
-
-    await transaction.pack.updateMany({
-      where: {
-        id: qrCode.packId,
-        tenantId: profile.tenantId,
-        ownerId: profile.id,
-        status: "IN_STOCK",
-      },
-      data: {
-        status: "ACTIVATED",
-        activatedAt: new Date(),
-      },
     });
 
     return "activated";
   });
 
   if (activationStatus === "unavailable") {
-    redirect("/espace-proprietaire?status=activation-unavailable#activation");
+    redirect("/espace-proprietaire?status=pack-activation-unavailable#activation");
   }
 
   revalidatePath("/espace-proprietaire");
   redirect(
     activationStatus === "already-active"
-      ? "/espace-proprietaire?status=activation-already-active#activation"
-      : "/espace-proprietaire?status=badge-activated#activation",
+      ? "/espace-proprietaire?status=pack-already-active#activation"
+      : "/espace-proprietaire?status=pack-activated#badges",
   );
 }
 
