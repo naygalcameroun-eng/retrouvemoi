@@ -32,13 +32,6 @@ export async function bootstrapFirstSuperAdmin(formData: FormData) {
     const lockKey = "super-admin-bootstrap-v1";
     await transaction.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`;
 
-    const existingAdminCount = await transaction.user.count({
-      where: { role: "SUPER_ADMIN" },
-    });
-    if (existingAdminCount > 0) {
-      return "already-configured";
-    }
-
     const updatedProfile = await transaction.user.updateMany({
       where: {
         id: profile.id,

@@ -24,11 +24,11 @@ Après un signalement, le Finder reçoit une page de conversation privée access
 
 ## Administration globale
 
-La route `/administration` est réservée aux profils dont le rôle est `SUPER_ADMIN`. Pour amorcer le premier administrateur sans modifier directement la base:
+La route `/administration` est réservée aux profils dont le rôle est `SUPER_ADMIN`. Pour promouvoir le compte autorisé sans modifier directement la base:
 
 1. Dans Vercel Production, ajoute `SUPER_ADMIN_BOOTSTRAP_EMAIL` avec l'adresse confirmée du compte qui doit devenir administrateur.
 2. Génère un secret aléatoire dans un terminal Node avec `node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"` et ajoute-le comme variable secrète `SUPER_ADMIN_BOOTSTRAP_TOKEN`. Ne le mets jamais dans le code.
 3. Redéploie, connecte-toi avec le compte autorisé, puis ouvre `/administration/initialiser` et saisis le secret.
-4. Après la confirmation, supprime les deux variables d'amorçage de Vercel et redéploie. L'amorçage est unique et verrouillé côté base.
+4. Après la confirmation, supprime les deux variables d'amorçage de Vercel et redéploie. Le compte autorisé ne peut être promu qu'une fois; le verrou transactionnel empêche les soumissions simultanées.
 
 Le tableau de bord affiche les tenants liés à un utilisateur `TENANT_ADMIN` comme clients B2B. Il permet de consulter les indicateurs globaux, modifier le plan/statut d'abonnement et vérifier les paiements des commandes. L'activation d'un abonnement active l'accès du tenant; les autres statuts le suspendent. La création/invitation de comptes B2B et leur espace dédié restent à implémenter.

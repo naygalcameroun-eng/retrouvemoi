@@ -46,35 +46,32 @@ export default function BootstrapPage({ searchParams }: BootstrapPageProps) {
 
 async function BootstrapForm({ searchParams }: BootstrapPageProps) {
   await connection();
-  const [{ status }, { authUser, prisma }] = await Promise.all([
+  const [{ status }, { authUser }] = await Promise.all([
     searchParams,
     requireOwnerSession(),
   ]);
   const config = getSuperAdminBootstrapConfig();
-  const existingAdminCount = await prisma.user.count({ where: { role: "SUPER_ADMIN" } });
   const emailConfirmed = Boolean(authUser.email_confirmed_at);
   const isAuthorized = config
     ? isSuperAdminBootstrapEmailAllowed(authUser.email, config)
     : false;
-  const isAvailable = Boolean(config) && emailConfirmed && isAuthorized && existingAdminCount === 0;
+  const isAvailable = Boolean(config) && emailConfirmed && isAuthorized;
   const unavailableMessage = !config
     ? "Les variables d’amorçage sont absentes ou invalides dans la configuration serveur. Vérifie l’environnement Production sur Vercel, puis redéploie."
     : !emailConfirmed
       ? "L’adresse e-mail de ce compte Supabase doit être confirmée avant l’initialisation."
       : !isAuthorized
         ? "L’adresse e-mail confirmée de cette session ne correspond pas à l’adresse autorisée par la configuration."
-        : existingAdminCount > 0
-          ? "Un profil Super Admin existe déjà dans la base utilisée par l’application. L’amorçage unique est fermé."
-          : null;
+        : null;
   const statusMessage = status ? statusMessages[status] : undefined;
 
   return (
     <section className="bootstrap-content">
       <div className="bootstrap-card">
         <p className="section-kicker">Configuration initiale</p>
-        <h1>Activer le premier administrateur</h1>
+        <h1>Activer l’administrateur autorisé</h1>
         <p className="bootstrap-description">
-          Cette opération est réservée à l’adresse autorisée par la configuration serveur et ne peut réussir qu’une seule fois.
+          Cette opération est réservée au compte confirmé explicitement autorisé et ne peut réussir qu’une seule fois pour ce profil.
         </p>
         {statusMessage && (
           <p className="admin-feedback admin-feedback-error" role="alert">
