@@ -38,13 +38,27 @@ export default function LoginPage({ searchParams }: LoginPageProps) {
           <Suspense fallback={null}>
             <LoginForm searchParams={searchParams} />
           </Suspense>
-          <p className="auth-switch">
-            Pas encore de compte ? <Link href="/inscription">Créer un compte</Link>
-          </p>
+          <Suspense fallback={null}>
+            <LoginSwitch searchParams={searchParams} />
+          </Suspense>
         </div>
       </section>
       <SiteFooter />
     </main>
+  );
+}
+
+async function LoginSwitch({ searchParams }: LoginPageProps) {
+  const { next } = await searchParams;
+  const nextPath = getSafeOwnerReturnPath(next);
+  const signupHref = nextPath
+    ? `/inscription?next=${encodeURIComponent(nextPath)}`
+    : "/inscription";
+
+  return (
+    <p className="auth-switch">
+      Pas encore de compte ? <Link href={signupHref}>Créer un compte</Link>
+    </p>
   );
 }
 

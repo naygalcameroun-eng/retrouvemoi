@@ -13,7 +13,20 @@ function getFormValue(formData: FormData, key: string): string {
   return typeof value === "string" ? value : "";
 }
 
+function getAuthStatusPath(
+  pathname: "/connexion" | "/inscription",
+  status: string,
+  nextPath: string | null,
+): string {
+  const searchParams = new URLSearchParams({ status });
+  if (nextPath) {
+    searchParams.set("next", nextPath);
+  }
+  return `${pathname}?${searchParams.toString()}`;
+}
+
 export async function createOwnerAccount(formData: FormData) {
+  const nextPath = getSafeOwnerReturnPath(getFormValue(formData, "next"));
   const registration = validateOwnerRegistration({
     name: getFormValue(formData, "name"),
     email: getFormValue(formData, "email"),
@@ -23,17 +36,22 @@ export async function createOwnerAccount(formData: FormData) {
   });
 
   if (!registration.ok) {
-    redirect(`/inscription?status=${registration.reason}`);
+    redirect(getAuthStatusPath("/inscription", registration.reason, nextPath));
   }
 
   const siteOrigin = getSiteOrigin();
   if (!getSupabaseConfig() || !siteOrigin) {
-    redirect("/inscription?status=configuration");
+    redirect(getAuthStatusPath("/inscription", "configuration", nextPath));
   }
 
   const supabase = await createSupabaseServerClient();
   if (!supabase) {
-    redirect("/inscription?status=configuration");
+    redirect(getAuthStatusPath("/inscription", "configuration", nextPath));
+  }
+
+  const emailRedirectUrl = new URL("/auth/callback", siteOrigin);
+  if (nextPath) {
+    emailRedirectUrl.searchParams.set("next", nextPath);
   }
 
   const { data, error } = await supabase.auth.signUp({
@@ -44,12 +62,12 @@ export async function createOwnerAccount(formData: FormData) {
         name: registration.value.name,
         whatsapp: registration.value.whatsapp,
       },
-      emailRedirectTo: `${siteOrigin}/auth/callback`,
+      emailRedirectTo: emailRedirectUrl.toString(),
     },
   });
 
   if (error) {
-    redirect("/inscription?status=signup-error");
+    redirect(getAuthStatusPath("/inscription", "signup-error", nextPath));
   }
 
   if (data.session && data.user) {
@@ -57,13 +75,13 @@ export async function createOwnerAccount(formData: FormData) {
       await ensureOwnerProfile(data.user);
     } catch (profileError) {
       console.error("Owner profile provisioning failed.", profileError);
-      redirect("/inscription?status=profile-error");
+      redirect(getAuthStatusPath("/inscription", "profile-error", nextPath));
     }
 
-    redirect("/espace-proprietaire");
+    redirect(nextPath ?? "/espace-proprietaire");
   }
 
-  redirect("/inscription?status=check-email");
+  redirect(getAuthStatusPath("/inscription", "check-email", nextPath));
 }
 
 export async function signInOwner(formData: FormData) {
@@ -72,21 +90,21 @@ export async function signInOwner(formData: FormData) {
   const nextPath = getSafeOwnerReturnPath(getFormValue(formData, "next"));
 
   if (!email || !password) {
-    redirect("/connexion?status=invalid");
+    redirect(getAuthStatusPath("/connexion", "invalid", nextPath));
   }
 
   if (!getSupabaseConfig()) {
-    redirect("/connexion?status=configuration");
+    redirect(getAuthStatusPath("/connexion", "configuration", nextPath));
   }
 
   const supabase = await createSupabaseServerClient();
   if (!supabase) {
-    redirect("/connexion?status=configuration");
+    redirect(getAuthStatusPath("/connexion", "configuration", nextPath));
   }
 
   const { data, error } = await supabase.auth.signInWithPassword({ email, password });
   if (error || !data.user) {
-    redirect("/connexion?status=credentials");
+    redirect(getAuthStatusPath("/connexion", "credentials", nextPath));
   }
 
   const prisma = getPrismaClient();
@@ -104,8 +122,12 @@ export async function signInOwner(formData: FormData) {
       if (signOutError) {
         throw signOutError;
       }
-      redirect("/connexion?status=profile-error");
+      redirect(getAuthStatusPath("/connexion", "profile-error", nextPath));
     }
+  }
+
+  if (profile?.role === "SUPER_ADMIN") {
+    redirect("/administration");
   }
 
   if (!profile || profile.role !== "OWNER") {
@@ -113,7 +135,13 @@ export async function signInOwner(formData: FormData) {
     if (signOutError) {
       throw signOutError;
     }
-    redirect(`/connexion?status=${profile ? "forbidden" : "profile-missing"}`);
+    redirect(
+      getAuthStatusPath(
+        "/connexion",
+        profile ? "forbidden" : "profile-missing",
+        nextPath,
+      ),
+    );
   }
 
   if (profile.tenant.status !== "ACTIVE") {
@@ -121,7 +149,7 @@ export async function signInOwner(formData: FormData) {
     if (signOutError) {
       throw signOutError;
     }
-    redirect("/connexion?status=inactive");
+    redirect(getAuthStatusPath("/connexion", "inactive", nextPath));
   }
 
   redirect(nextPath ?? "/espace-proprietaire");

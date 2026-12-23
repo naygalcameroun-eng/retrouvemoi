@@ -24,6 +24,10 @@ export async function requireOwnerSession(options?: { redirectTo?: string }) {
     include: { tenant: true },
   });
 
+  if (profile?.role === "SUPER_ADMIN") {
+    redirect("/administration");
+  }
+
   if (!profile || profile.role !== "OWNER") {
     redirect("/connexion?status=forbidden");
   }

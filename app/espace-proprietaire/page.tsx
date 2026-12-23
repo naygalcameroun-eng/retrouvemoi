@@ -8,6 +8,7 @@ import {
   updateOwnerBadge,
   updateOwnerProfile,
   reviewOwnerReport,
+  sendOwnerReportMessage,
 } from "./actions";
 import OwnerPackActivation from "./owner-pack-activation";
 import { OWNER_OBJECT_TYPE_OPTIONS, getOwnerObjectTypeLabel } from "@/lib/owner-dashboard-validation";
@@ -29,6 +30,8 @@ const feedbackMessages: Record<string, { tone: "success" | "error"; text: string
   "profile-whatsapp": { tone: "error", text: "Saisissez un numéro WhatsApp valide, avec 7 à 15 chiffres." },
   "profile-save-failed": { tone: "error", text: "Les coordonnées n’ont pas pu être enregistrées. Réessayez." },
   "badge-saved": { tone: "success", text: "Les informations du badge ont été enregistrées." },
+  "object-type-required": { tone: "error", text: "Choisissez le type de chaque badge actif pour l’assigner à un objet." },
+  "object-detail-required": { tone: "error", text: "Ajoutez un détail secret pour aider à vérifier l’objet retrouvé." },
   "pack-activated": { tone: "success", text: "Le pack est activé. Tous ses badges sont maintenant utilisables." },
   "pack-already-active": { tone: "success", text: "Ce pack est déjà activé." },
   "pack-activation-invalid": { tone: "error", text: "Scannez un QR valide et saisissez le code secret du pack (12 à 72 caractères)." },
@@ -39,6 +42,12 @@ const feedbackMessages: Record<string, { tone: "success" | "error"; text: string
   "object-label": { tone: "error", text: "Le nom de l’objet ne peut pas dépasser 120 caractères." },
   "object-detail": { tone: "error", text: "Le détail privé ne peut pas dépasser 500 caractères." },
   "report-updated": { tone: "success", text: "Votre décision sur le signalement a été enregistrée." },
+  "report-declined": { tone: "success", text: "Signalement refusé. Son message, ses coordonnées et sa photo ont été supprimés." },
+  "report-finder-banned": { tone: "success", text: "Signalement refusé; son contenu a été supprimé et ce numéro ne peut plus soumettre de signalement." },
+  "report-photo-delete-failed": { tone: "error", text: "Le signalement a été refusé, mais sa photo n’a pas pu être supprimée. Contactez l’assistance." },
+  "message-sent": { tone: "success", text: "Votre message a été ajouté à la conversation avec le Finder." },
+  "message-invalid": { tone: "error", text: "Le message doit contenir au maximum 2 000 caractères." },
+  "chat-unavailable": { tone: "error", text: "Cette conversation a expiré ou n’est plus disponible." },
   "report-not-found": { tone: "error", text: "Ce signalement n’est pas disponible dans votre espace." },
   "report-unavailable": { tone: "error", text: "Ce signalement a déjà été traité ou n’est plus disponible." },
 };
@@ -149,8 +158,14 @@ async function OwnerDashboard({ searchParams }: OwnerSpacePageProps) {
             longitude: true,
             status: true,
             createdAt: true,
+            finderAccessExpiresAt: true,
             qrCode: {
-              select: { objectType: true, objectLabel: true },
+              select: { objectType: true, objectLabel: true, secretDetail: true },
+            },
+            messages: {
+              select: { id: true, sender: true, message: true, createdAt: true },
+              orderBy: { createdAt: "desc" },
+              take: 30,
             },
           },
           orderBy: { createdAt: "desc" },
@@ -162,6 +177,9 @@ async function OwnerDashboard({ searchParams }: OwnerSpacePageProps) {
     : [[], 0, 0];
 
   const activeBadgeCount = badges.filter((badge) => badge.status === "ACTIVE").length;
+  const unassignedBadgeCount = badges.filter(
+    (badge) => badge.status === "ACTIVE" && (!badge.objectType || !badge.secretDetail),
+  ).length;
 
   return (
     <section className="owner-content section-wrap">
@@ -210,6 +228,13 @@ async function OwnerDashboard({ searchParams }: OwnerSpacePageProps) {
             <span className="owner-stat-label">Signalement{reportCount === 1 ? "" : "s"} reçu{reportCount === 1 ? "" : "s"}</span>
           </article>
         </div>
+        {unassignedBadgeCount > 0 && (
+          <p className="owner-assignment-reminder">
+            {unassignedBadgeCount} badge{unassignedBadgeCount === 1 ? "" : "s"} à assigner :
+            choisissez l’objet et ajoutez un détail secret pour chaque badge.{" "}
+            <a href="#badges">Compléter maintenant</a>
+          </p>
+        )}
       </section>
 
       <section id="activation" className="owner-pack-activation-entry" aria-labelledby="owner-activation-heading">
@@ -249,17 +274,29 @@ async function OwnerDashboard({ searchParams }: OwnerSpacePageProps) {
             {badges.map((badge) => {
               const badgeName =
                 badge.objectLabel || getOwnerObjectTypeLabel(badge.objectType);
+              const needsAssignment =
+                badge.status === "ACTIVE" && (!badge.objectType || !badge.secretDetail);
 
               return (
                 <article className="owner-badge-card" key={badge.id}>
                   <div className="owner-badge-card-top">
                     <div className="owner-badge-symbol" aria-hidden="true">⌑</div>
-                    <span className={`owner-pill owner-pill-${badge.status.toLowerCase()}`}>
-                      {badgeStatusLabels[badge.status]}
+                    <span
+                      className={`owner-pill ${
+                        needsAssignment
+                          ? "owner-pill-unassigned"
+                          : `owner-pill-${badge.status.toLowerCase()}`
+                      }`}
+                    >
+                      {needsAssignment ? "À configurer" : badgeStatusLabels[badge.status]}
                     </span>
                   </div>
                   <p className="owner-badge-pack">{packTypeLabels[badge.pack.type]} · {getOwnerObjectTypeLabel(badge.objectType)}</p>
-                  <h3>{badgeName}</h3>
+                  <h3>
+                    {badge.status === "ACTIVE" && !badge.objectType
+                      ? "Objet à identifier"
+                      : badgeName}
+                  </h3>
                   {badge.status === "ACTIVE" ? (
                     <Link className="owner-badge-public-link" href={`/q/${badge.publicCode}`}>
                       Voir la page du badge <span aria-hidden="true">↗</span>
@@ -271,12 +308,18 @@ async function OwnerDashboard({ searchParams }: OwnerSpacePageProps) {
                   )}
 
                   <details className="owner-edit-details">
-                    <summary>Modifier les informations</summary>
+                    <summary>
+                      {needsAssignment ? "Assigner cet objet" : "Modifier les informations"}
+                    </summary>
                     <form action={updateOwnerBadge} className="owner-form owner-badge-form">
                       <input name="qrCodeId" type="hidden" value={badge.id} />
                       <label>
                         Type d’objet
-                        <select defaultValue={badge.objectType ?? ""} name="objectType">
+                        <select
+                          defaultValue={badge.objectType ?? ""}
+                          name="objectType"
+                          required={badge.status === "ACTIVE"}
+                        >
                           <option value="">Non précisé</option>
                           {OWNER_OBJECT_TYPE_OPTIONS.map((option) => (
                             <option key={option.value} value={option.value}>{option.label}</option>
@@ -293,15 +336,16 @@ async function OwnerDashboard({ searchParams }: OwnerSpacePageProps) {
                         />
                       </label>
                       <label>
-                        Détail privé
+                        Détail secret pour reconnaître l’objet
                         <textarea
                           defaultValue={badge.secretDetail ?? ""}
                           maxLength={500}
                           name="secretDetail"
-                          placeholder="Un détail qui vous aidera à reconnaître l’objet"
+                          placeholder="Ex. une petite marque rouge à l’intérieur"
+                          required={badge.status === "ACTIVE"}
                           rows={3}
                         />
-                        <span>Visible uniquement dans votre espace.</span>
+                        <span>Ce détail reste privé et sert à vérifier les signalements.</span>
                       </label>
                       <button className="owner-button owner-button-secondary" type="submit">
                         Enregistrer
@@ -335,9 +379,6 @@ async function OwnerDashboard({ searchParams }: OwnerSpacePageProps) {
         ) : (
           <div className="owner-report-list">
             {reports.map((report) => {
-              const phoneDigits = report.contactFinder?.replace(/\D/g, "") ?? "";
-              const canContactFinder =
-                report.contactConsent && phoneDigits.length >= 7 && phoneDigits.length <= 15;
               const reportObject =
                 report.qrCode.objectLabel || getOwnerObjectTypeLabel(report.qrCode.objectType);
 
@@ -352,40 +393,50 @@ async function OwnerDashboard({ searchParams }: OwnerSpacePageProps) {
                       {reportStatusLabels[report.status]}
                     </span>
                   </div>
-                  <dl className="owner-report-details">
-                    <div>
-                      <dt>Lieu décrit</dt>
-                      <dd>{report.locationDescription}</dd>
-                    </div>
-                    <div>
-                      <dt>Message</dt>
-                      <dd>{report.message}</dd>
-                    </div>
-                    {report.gpsConsent && report.latitude !== null && report.longitude !== null && (
+                  {report.status === "FALSE" ? (
+                    <p className="owner-report-received">
+                      Les informations et la photo de ce signalement ont été supprimées.
+                    </p>
+                  ) : (
+                    <dl className="owner-report-details">
                       <div>
-                        <dt>Position partagée</dt>
-                        <dd>{Number(report.latitude).toFixed(5)}, {Number(report.longitude).toFixed(5)}</dd>
+                        <dt>Lieu décrit</dt>
+                        <dd>{report.locationDescription}</dd>
                       </div>
-                    )}
-                    {canContactFinder && (
                       <div>
-                        <dt>Contacter la personne</dt>
-                        <dd>
-                          <a href={`https://wa.me/${phoneDigits}`} rel="noreferrer" target="_blank">
-                            WhatsApp · {report.contactFinder}
-                          </a>
-                        </dd>
+                        <dt>Message</dt>
+                        <dd>{report.message}</dd>
                       </div>
-                    )}
-                  </dl>
-                  <Link
-                    className="owner-report-photo-link"
-                    href={`/api/owner/reports/${report.id}/photo`}
-                    rel="noreferrer"
-                    target="_blank"
-                  >
-                    Voir la photo privée
-                  </Link>
+                      {report.qrCode.secretDetail && (
+                        <div>
+                          <dt>Détail secret de l’objet</dt>
+                          <dd>{report.qrCode.secretDetail}</dd>
+                        </div>
+                      )}
+                      {report.gpsConsent && report.latitude !== null && report.longitude !== null && (
+                        <div>
+                          <dt>Position partagée</dt>
+                          <dd>{Number(report.latitude).toFixed(5)}, {Number(report.longitude).toFixed(5)}</dd>
+                        </div>
+                      )}
+                      {report.contactConsent && report.contactFinder && (
+                        <div>
+                          <dt>Téléphone communiqué par le Finder</dt>
+                          <dd>{report.contactFinder}</dd>
+                        </div>
+                      )}
+                    </dl>
+                  )}
+                  {report.status !== "FALSE" && (
+                    <Link
+                      className="owner-report-photo-link"
+                      href={`/api/owner/reports/${report.id}/photo`}
+                      rel="noreferrer"
+                      target="_blank"
+                    >
+                      Voir la photo privée
+                    </Link>
+                  )}
                   {report.status === "PENDING" && (
                     <form action={reviewOwnerReport} className="owner-report-actions">
                       <input name="reportId" type="hidden" value={report.id} />
@@ -397,6 +448,48 @@ async function OwnerDashboard({ searchParams }: OwnerSpacePageProps) {
                       </button>
                     </form>
                   )}
+                  {report.status !== "FALSE" &&
+                    report.finderAccessExpiresAt &&
+                    report.finderAccessExpiresAt > new Date() && (
+                      <details className="owner-report-conversation">
+                        <summary>
+                          Conversation avec le Finder ({report.messages.length})
+                        </summary>
+                        <div className="owner-chat-list">
+                          <article className="owner-chat-message owner-chat-message-finder">
+                            <strong>Signalement initial · {formatDate(report.foundAt)}</strong>
+                            <p>{report.message}</p>
+                          </article>
+                          {[...report.messages].reverse().map((entry) => (
+                            <article
+                              className={`owner-chat-message owner-chat-message-${entry.sender.toLowerCase()}`}
+                              key={entry.id}
+                            >
+                              <strong>
+                                {entry.sender === "OWNER" ? "Vous" : "Finder"} · {formatDate(entry.createdAt)}
+                              </strong>
+                              <p>{entry.message}</p>
+                            </article>
+                          ))}
+                        </div>
+                        <form action={sendOwnerReportMessage} className="owner-form owner-chat-form">
+                          <input name="reportId" type="hidden" value={report.id} />
+                          <label>
+                            Votre message
+                            <textarea
+                              maxLength={2000}
+                              name="message"
+                              placeholder="Répondez au Finder; vous pouvez lui partager votre numéro si vous le souhaitez."
+                              required
+                              rows={3}
+                            />
+                          </label>
+                          <button className="owner-button owner-button-primary" type="submit">
+                            Envoyer au Finder
+                          </button>
+                        </form>
+                      </details>
+                    )}
                   <p className="owner-report-received">Reçu le {formatDate(report.createdAt)}</p>
                 </article>
               );

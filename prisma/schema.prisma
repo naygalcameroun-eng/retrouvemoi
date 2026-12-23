@@ -58,6 +58,11 @@ enum ReportStatus {
   FALSE
 }
 
+enum ReportMessageSender {
+  OWNER
+  FINDER
+}
+
 enum PaymentMethod {
   MTN_MOMO
   ORANGE_MONEY
@@ -167,29 +172,57 @@ model QrCode {
 }
 
 model Report {
-  id                  String       @id @default(uuid()) @db.Uuid
-  tenantId            String       @map("tenant_id") @db.Uuid
-  qrCodeId            String       @map("qr_code_id") @db.Uuid
-  photoObjectKey      String       @map("photo_object_key") @db.VarChar(512)
-  locationDescription String       @map("location_description") @db.VarChar(500)
-  foundAt             DateTime     @map("found_at") @db.Timestamptz(3)
-  message             String       @db.Text
-  contactFinder       String?      @map("contact_finder") @db.VarChar(32)
-  contactConsent      Boolean      @default(false) @map("contact_consent")
-  gpsConsent          Boolean      @default(false) @map("gps_consent")
-  latitude            Decimal?     @db.Decimal(9, 6)
-  longitude           Decimal?     @db.Decimal(9, 6)
-  status              ReportStatus @default(PENDING)
-  reviewedAt          DateTime?    @map("reviewed_at") @db.Timestamptz(3)
-  createdAt           DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt           DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id                    String       @id @default(uuid()) @db.Uuid
+  tenantId              String       @map("tenant_id") @db.Uuid
+  qrCodeId              String       @map("qr_code_id") @db.Uuid
+  photoObjectKey        String       @map("photo_object_key") @db.VarChar(512)
+  finderIpHash          String?      @map("finder_ip_hash") @db.Char(64)
+  finderAccessTokenHash String?      @unique @map("finder_access_token_hash") @db.Char(64)
+  finderAccessExpiresAt DateTime?    @map("finder_access_expires_at") @db.Timestamptz(3)
+  locationDescription   String       @map("location_description") @db.VarChar(500)
+  foundAt               DateTime     @map("found_at") @db.Timestamptz(3)
+  message               String       @db.Text
+  contactFinder         String?      @map("contact_finder") @db.VarChar(32)
+  contactConsent        Boolean      @default(false) @map("contact_consent")
+  gpsConsent            Boolean      @default(false) @map("gps_consent")
+  latitude              Decimal?     @db.Decimal(9, 6)
+  longitude             Decimal?     @db.Decimal(9, 6)
+  status                ReportStatus @default(PENDING)
+  reviewedAt            DateTime?    @map("reviewed_at") @db.Timestamptz(3)
+  createdAt             DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt             DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
-  qrCode QrCode @relation(fields: [tenantId, qrCodeId], references: [tenantId, id], onDelete: Restrict)
+  tenant   Tenant          @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  qrCode   QrCode          @relation(fields: [tenantId, qrCodeId], references: [tenantId, id], onDelete: Restrict)
+  messages ReportMessage[]
 
   @@index([tenantId, status, createdAt])
   @@index([tenantId, qrCodeId, createdAt])
+  @@index([finderIpHash, createdAt])
   @@map("signalements")
+}
+
+model FinderReputation {
+  phoneHash        String    @id @map("phone_hash") @db.Char(64)
+  falseReportCount Int       @default(0) @map("false_report_count")
+  bannedAt         DateTime? @map("banned_at") @db.Timestamptz(3)
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("finder_reputation")
+}
+
+model ReportMessage {
+  id        String              @id @default(uuid()) @db.Uuid
+  reportId  String              @map("report_id") @db.Uuid
+  sender    ReportMessageSender
+  message   String              @db.VarChar(2000)
+  createdAt DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  report Report @relation(fields: [reportId], references: [id], onDelete: Cascade)
+
+  @@index([reportId, createdAt])
+  @@map("signalement_messages")
 }
 
 model Order {

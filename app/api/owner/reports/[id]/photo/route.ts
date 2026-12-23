@@ -23,6 +23,7 @@ export async function GET(
     where: {
       id,
       tenantId: profile.tenantId,
+      status: { not: "FALSE" },
       qrCode: {
         is: {
           tenantId: profile.tenantId,

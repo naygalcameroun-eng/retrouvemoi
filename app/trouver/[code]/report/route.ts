@@ -4,6 +4,17 @@ import {
   createSupabaseAdminClient,
   getSupabaseServiceRoleKey,
 } from "@/lib/supabase-admin";
+import {
+  getClientIp,
+  hashFinderIp,
+  hashFinderPhone,
+  normalizeFinderPhone,
+} from "@/lib/finder-abuse";
+import {
+  createFinderAccessToken,
+  getFinderChatCookieName,
+  hashFinderAccessToken,
+} from "@/lib/finder-chat";
 import { verifyFinderChallenge } from "@/lib/finder-captcha";
 import { isValidPublicQrCode } from "@/lib/qr-code-format";
 import { getPrismaClient } from "@/lib/prisma";
@@ -12,6 +23,9 @@ const PHOTO_BUCKET = "finder-reports";
 const MAX_PHOTO_BYTES = 3 * 1024 * 1024;
 const REPORT_WINDOW_MS = 10 * 60 * 1000;
 const MAX_REPORTS_PER_WINDOW = 3;
+const IP_LIMIT_WINDOW_MS = 60 * 60 * 1000;
+const MAX_REPORTS_PER_IP_WINDOW = 100;
+const FINDER_CHAT_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 function getField(formData: FormData, name: string): string {
   const value = formData.get(name);
@@ -82,10 +96,11 @@ export async function POST(
     return redirectWithStatus(request, code, "invalid");
   }
 
+  const serviceRoleKey = getSupabaseServiceRoleKey();
   const challengeIsValid = verifyFinderChallenge(
     getField(formData, "challengeToken"),
     getField(formData, "challengeAnswer"),
-    getSupabaseServiceRoleKey(),
+    serviceRoleKey,
   );
   if (!challengeIsValid) {
     return redirectWithStatus(request, code, "invalid");
@@ -95,7 +110,7 @@ export async function POST(
   const message = getField(formData, "message");
   const foundAtValue = getField(formData, "foundAt");
   const contactConsent = formData.get("contactConsent") === "on";
-  const contactValue = getField(formData, "contact");
+  const contactFinder = normalizeFinderPhone(getField(formData, "contact"));
   const gpsConsent = formData.get("gpsConsent") === "on";
   const latitudeValue = getField(formData, "latitude");
   const longitudeValue = getField(formData, "longitude");
@@ -110,8 +125,8 @@ export async function POST(
     !Number.isFinite(foundAt.getTime()) ||
     foundAt.getTime() < now - 366 * 24 * 60 * 60 * 1000 ||
     foundAt.getTime() > now + 2 * 60 * 60 * 1000 ||
-    (contactConsent && !/^\+?[\d\s()-]{7,32}$/.test(contactValue)) ||
-    (!contactConsent && contactValue !== "") ||
+    !contactConsent ||
+    !contactFinder ||
     ((latitudeValue !== "" || longitudeValue !== "") &&
       (!gpsConsent || latitudeValue === "" || longitudeValue === ""))
   ) {
@@ -150,6 +165,9 @@ export async function POST(
   }
 
   const prisma = getPrismaClient();
+  const phoneHash = hashFinderPhone(contactFinder, serviceRoleKey);
+  const clientIp = getClientIp(request.headers);
+  const ipHash = clientIp ? hashFinderIp(clientIp, serviceRoleKey) : null;
   const qrCode = await prisma.qrCode.findUnique({
     where: { publicCode: code },
     select: {
@@ -167,18 +185,43 @@ export async function POST(
     return new NextResponse("Not found", { status: 404 });
   }
 
-  const recentReportCount = await prisma.report.count({
-    where: {
-      tenantId: qrCode.tenantId,
-      qrCodeId: qrCode.id,
-      createdAt: { gte: new Date(now - REPORT_WINDOW_MS) },
-    },
-  });
-  if (recentReportCount >= MAX_REPORTS_PER_WINDOW) {
+  const [finderReputation, recentReportCount, recentIpReportCount] =
+    await Promise.all([
+      prisma.finderReputation.findUnique({
+        where: { phoneHash },
+        select: { bannedAt: true },
+      }),
+      prisma.report.count({
+        where: {
+          tenantId: qrCode.tenantId,
+          qrCodeId: qrCode.id,
+          createdAt: { gte: new Date(now - REPORT_WINDOW_MS) },
+        },
+      }),
+      ipHash
+        ? prisma.report.count({
+            where: {
+              finderIpHash: ipHash,
+              createdAt: { gte: new Date(now - IP_LIMIT_WINDOW_MS) },
+            },
+          })
+        : Promise.resolve(0),
+    ]);
+
+  if (finderReputation?.bannedAt) {
+    return redirectWithStatus(request, code, "blocked");
+  }
+  if (
+    recentReportCount >= MAX_REPORTS_PER_WINDOW ||
+    recentIpReportCount >= MAX_REPORTS_PER_IP_WINDOW
+  ) {
     return redirectWithStatus(request, code, "limited");
   }
 
   const objectKey = `${qrCode.tenantId}/${qrCode.id}/${randomUUID()}.${image.extension}`;
+  const finderAccessToken = createFinderAccessToken();
+  const finderAccessTokenHash = hashFinderAccessToken(finderAccessToken);
+  const finderAccessExpiresAt = new Date(Date.now() + FINDER_CHAT_TTL_MS);
   const storage = createSupabaseAdminClient();
   const { error: uploadError } = await storage.storage
     .from(PHOTO_BUCKET)
@@ -191,10 +234,14 @@ export async function POST(
     return redirectWithStatus(request, code, "unavailable");
   }
 
-  let reportCreated: boolean;
+  let reportId: string | null;
   try {
-    reportCreated = await prisma.$transaction(async (transaction) => {
-      await transaction.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${qrCode.id}))`;
+    reportId = await prisma.$transaction(async (transaction) => {
+      const lockKeys = [qrCode.id, ...(ipHash ? [ipHash] : [])].sort();
+      for (const lockKey of lockKeys) {
+        await transaction.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`;
+      }
+
       const recentCount = await transaction.report.count({
         where: {
           tenantId: qrCode.tenantId,
@@ -203,25 +250,41 @@ export async function POST(
         },
       });
       if (recentCount >= MAX_REPORTS_PER_WINDOW) {
-        return false;
+        return null;
       }
 
-      await transaction.report.create({
+      if (ipHash) {
+        const recentIpCount = await transaction.report.count({
+          where: {
+            finderIpHash: ipHash,
+            createdAt: { gte: new Date(now - IP_LIMIT_WINDOW_MS) },
+          },
+        });
+        if (recentIpCount >= MAX_REPORTS_PER_IP_WINDOW) {
+          return null;
+        }
+      }
+
+      const report = await transaction.report.create({
         data: {
           tenantId: qrCode.tenantId,
           qrCodeId: qrCode.id,
           photoObjectKey: objectKey,
+          finderIpHash: ipHash,
+          finderAccessTokenHash,
+          finderAccessExpiresAt,
           locationDescription,
           foundAt,
           message,
-          contactFinder: contactConsent ? contactValue : null,
+          contactFinder,
           contactConsent,
           gpsConsent: hasCoordinates && gpsConsent,
           latitude,
           longitude,
         },
+        select: { id: true },
       });
-      return true;
+      return report.id;
     });
   } catch (databaseError) {
     try {
@@ -232,10 +295,19 @@ export async function POST(
     throw databaseError;
   }
 
-  if (!reportCreated) {
+  if (!reportId) {
     await removeUploadedPhoto(storage, objectKey);
     return redirectWithStatus(request, code, "limited");
   }
 
-  return redirectWithStatus(request, code, "received");
+  const followupPath = `/trouver/${code}/suivi/${reportId}`;
+  const response = NextResponse.redirect(new URL(followupPath, request.url), 303);
+  response.cookies.set(getFinderChatCookieName(reportId), finderAccessToken, {
+    httpOnly: true,
+    maxAge: FINDER_CHAT_TTL_MS / 1000,
+    path: followupPath,
+    sameSite: "lax",
+    secure: request.nextUrl.protocol === "https:",
+  });
+  return response;
 }

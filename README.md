@@ -8,7 +8,7 @@ L'inscription et la connexion utilisent Supabase Auth. Les mots de passe restent
 
 1. Renseigner `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` et `NEXT_PUBLIC_SITE_URL` dans `.env`. En local, l'URL du site est `http://127.0.0.1:3000`.
 2. Dans Supabase Auth, activer le fournisseur e-mail et ajouter `http://127.0.0.1:3000/auth/callback` aux URL de redirection autorisées. Ajouter également l'URL de production au déploiement.
-3. Appliquer les migrations avec `npx prisma migrate deploy`.
+3. Appliquer les migrations avec `npx prisma migrate deploy`, notamment avant de déployer les contrôles anti-abus Finder.
 
 Utiliser uniquement la clé publique/anon de Supabase dans `NEXT_PUBLIC_SUPABASE_ANON_KEY`. Ne jamais exposer une clé `service_role`.
 
@@ -17,3 +17,20 @@ Pour les signalements Finder, ajouter `SUPABASE_SERVICE_ROLE_KEY` comme variable
 Chaque inscription crée un espace propriétaire et un tenant associé. Le Super Admin prépare et attribue les packs; le propriétaire active ensuite tout un pack en scannant l'un de ses QR et en saisissant le code secret fourni avec le pack. Le code doit être généré et son hash bcrypt enregistré dans `packs.secret_hash`.
 
 Les QR actifs ouvrent le formulaire public de signalement. Ce formulaire accepte aussi les QR de packs non activés, afin qu'un objet égaré avant activation puisse quand même être signalé.
+
+Après activation, le propriétaire doit assigner chaque QR actif à un type d'objet et à un détail secret. Il consulte les signalements et leurs photos privées, puis peut les confirmer ou les refuser. Un refus supprime le contenu et la photo; trois refus sur un même numéro le bannissent. Les adresses IP de signalement sont stockées sous forme de HMAC et limitées à 100 signalements par heure.
+
+Après un signalement, le Finder reçoit une page de conversation privée accessible sur le même appareil pendant 30 jours. Le propriétaire répond depuis son espace et peut choisir d'y partager son numéro. Aucune notification e-mail/SMS automatique n'est envoyée tant qu'un fournisseur d'envoi n'est pas configuré; les nouveaux signalements et messages sont consultables dans le tableau de bord.
+
+## Administration globale
+
+La route `/administration` est réservée aux profils dont le rôle est `SUPER_ADMIN`. Pour attribuer ce rôle, créer d'abord un compte normal, récupérer son UUID dans Supabase Auth, puis exécuter dans l'éditeur SQL Supabase:
+
+```sql
+UPDATE public.users
+SET role = 'SUPER_ADMIN'
+WHERE auth_user_id = '<UUID_DU_COMPTE>'::uuid
+  AND role = 'OWNER';
+```
+
+Le tableau de bord affiche les tenants liés à un utilisateur `TENANT_ADMIN` comme clients B2B. Il permet de consulter les indicateurs globaux, modifier le plan/statut d'abonnement et vérifier les paiements des commandes. L'activation d'un abonnement active l'accès du tenant; les autres statuts le suspendent. La création/invitation de comptes B2B et leur espace dédié restent à implémenter.

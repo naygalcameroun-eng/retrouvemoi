@@ -3,10 +3,18 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { validateOwnerContact } from "@/lib/auth-validation";
+import {
+  hashFinderPhone,
+  normalizeFinderPhone,
+} from "@/lib/finder-abuse";
 import { validateOwnerBadgeDetails } from "@/lib/owner-dashboard-validation";
 import { isValidPublicQrCode } from "@/lib/qr-code-format";
 import { verifyPackSecretCode } from "@/lib/pack-secret-code";
 import { requireOwnerSession } from "@/lib/owner-session";
+import {
+  createSupabaseAdminClient,
+  getSupabaseServiceRoleKey,
+} from "@/lib/supabase-admin";
 
 function getFormValue(formData: FormData, key: string): string {
   const value = formData.get(key);
@@ -156,10 +164,35 @@ export async function updateOwnerBadge(formData: FormData) {
   }
 
   const { profile, prisma } = await requireOwnerSession();
+  const badge = await prisma.qrCode.findFirst({
+    where: {
+      id: qrCodeId,
+      tenantId: profile.tenantId,
+      pack: {
+        is: {
+          tenantId: profile.tenantId,
+          ownerId: profile.id,
+        },
+      },
+    },
+    select: { status: true },
+  });
+
+  if (!badge) {
+    redirect("/espace-proprietaire?status=badge-not-found#badges");
+  }
+  if (badge.status === "ACTIVE" && !details.value.objectType) {
+    redirect("/espace-proprietaire?status=object-type-required#badges");
+  }
+  if (badge.status === "ACTIVE" && !details.value.secretDetail) {
+    redirect("/espace-proprietaire?status=object-detail-required#badges");
+  }
+
   const result = await prisma.qrCode.updateMany({
     where: {
       id: qrCodeId,
       tenantId: profile.tenantId,
+      status: badge.status,
       pack: {
         is: {
           tenantId: profile.tenantId,
@@ -187,7 +220,7 @@ export async function reviewOwnerReport(formData: FormData) {
   }
 
   const { profile, prisma } = await requireOwnerSession();
-  const result = await prisma.report.updateMany({
+  const reportWhere = {
     where: {
       id: reportId,
       tenantId: profile.tenantId,
@@ -204,16 +237,149 @@ export async function reviewOwnerReport(formData: FormData) {
         },
       },
     },
-    data: {
-      status: statusValue,
-      reviewedAt: new Date(),
-    },
-  });
+  } as const;
 
-  if (result.count !== 1) {
+  if (statusValue === "CONFIRMED") {
+    const result = await prisma.report.updateMany({
+      ...reportWhere,
+      data: { status: "CONFIRMED", reviewedAt: new Date() },
+    });
+
+    if (result.count !== 1) {
+      redirect("/espace-proprietaire?status=report-unavailable#signalements");
+    }
+
+    revalidatePath("/espace-proprietaire");
+    redirect("/espace-proprietaire?status=report-updated#signalements");
+  }
+
+  const report = await prisma.report.findFirst({
+    ...reportWhere,
+    select: { photoObjectKey: true, contactFinder: true },
+  });
+  if (!report) {
     redirect("/espace-proprietaire?status=report-unavailable#signalements");
   }
 
+  const finderPhone = normalizeFinderPhone(report.contactFinder);
+  const phoneHash = finderPhone
+    ? hashFinderPhone(finderPhone, getSupabaseServiceRoleKey())
+    : null;
+  const reviewResult = await prisma.$transaction(async (transaction) => {
+    const lockKeys = [`report:${reportId}`, ...(phoneHash ? [`phone:${phoneHash}`] : [])].sort();
+    for (const lockKey of lockKeys) {
+      await transaction.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`;
+    }
+
+    const result = await transaction.report.updateMany({
+      ...reportWhere,
+      data: {
+        status: "FALSE",
+        reviewedAt: new Date(),
+        locationDescription: "",
+        message: "",
+        contactFinder: null,
+        contactConsent: false,
+        gpsConsent: false,
+        latitude: null,
+        longitude: null,
+        finderAccessTokenHash: null,
+        finderAccessExpiresAt: null,
+      },
+    });
+    if (result.count !== 1) {
+      return null;
+    }
+
+    await transaction.reportMessage.deleteMany({ where: { reportId } });
+
+    let finderBanned = false;
+    if (phoneHash) {
+      const reputation = await transaction.finderReputation.upsert({
+        where: { phoneHash },
+        create: { phoneHash, falseReportCount: 1 },
+        update: { falseReportCount: { increment: 1 } },
+        select: { falseReportCount: true, bannedAt: true },
+      });
+
+      finderBanned = reputation.falseReportCount >= 3;
+      if (finderBanned && !reputation.bannedAt) {
+        await transaction.finderReputation.update({
+          where: { phoneHash },
+          data: { bannedAt: new Date() },
+        });
+      }
+    }
+
+    return { photoObjectKey: report.photoObjectKey, finderBanned };
+  });
+
+  if (!reviewResult) {
+    redirect("/espace-proprietaire?status=report-unavailable#signalements");
+  }
+
+  const { error: photoDeleteError } = await createSupabaseAdminClient()
+    .storage.from("finder-reports")
+    .remove([reviewResult.photoObjectKey]);
+  if (photoDeleteError) {
+    revalidatePath("/espace-proprietaire");
+    redirect("/espace-proprietaire?status=report-photo-delete-failed#signalements");
+  }
+
   revalidatePath("/espace-proprietaire");
-  redirect("/espace-proprietaire?status=report-updated#signalements");
+  redirect(
+    reviewResult.finderBanned
+      ? "/espace-proprietaire?status=report-finder-banned#signalements"
+      : "/espace-proprietaire?status=report-declined#signalements",
+  );
+}
+
+export async function sendOwnerReportMessage(formData: FormData) {
+  const reportId = getFormValue(formData, "reportId");
+  const message = getFormValue(formData, "message").trim();
+  if (!isUuid(reportId) || message.length < 1 || message.length > 2000) {
+    redirect("/espace-proprietaire?status=message-invalid#signalements");
+  }
+
+  const { profile, prisma } = await requireOwnerSession();
+  const report = await prisma.$transaction(async (transaction) => {
+    const reportLockKey = `report:${reportId}`;
+    await transaction.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${reportLockKey}))`;
+    const availableReport = await transaction.report.findFirst({
+      where: {
+        id: reportId,
+        tenantId: profile.tenantId,
+        status: { not: "FALSE" },
+        finderAccessExpiresAt: { gt: new Date() },
+        finderAccessTokenHash: { not: null },
+        qrCode: {
+          is: {
+            tenantId: profile.tenantId,
+            pack: {
+              is: {
+                tenantId: profile.tenantId,
+                ownerId: profile.id,
+              },
+            },
+          },
+        },
+      },
+      select: { id: true, qrCode: { select: { publicCode: true } } },
+    });
+    if (!availableReport) {
+      return null;
+    }
+
+    await transaction.reportMessage.create({
+      data: { reportId, sender: "OWNER", message },
+    });
+    return availableReport;
+  });
+  if (!report) {
+    redirect("/espace-proprietaire?status=chat-unavailable#signalements");
+  }
+
+  revalidatePath("/espace-proprietaire");
+  revalidatePath(`/trouver/${report.qrCode.publicCode}/suivi/${report.id}`);
+  redirect("/espace-proprietaire?status=message-sent#signalements");
 }

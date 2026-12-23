@@ -25,7 +25,11 @@ const finderMessages: Record<string, { tone: "success" | "error"; text: string }
   },
   limited: {
     tone: "error",
-    text: "Trop de signalements ont été envoyés pour ce badge. Réessayez dans quelques minutes.",
+    text: "La limite de signalements est atteinte pour ce badge ou cette connexion. Réessayez plus tard.",
+  },
+  blocked: {
+    tone: "error",
+    text: "Ce numéro ne peut plus envoyer de signalements.",
   },
   unavailable: {
     tone: "error",
@@ -108,11 +112,18 @@ async function FinderContent({
           </label>
 
           <label className="finder-field">
-            Votre numéro WhatsApp (facultatif)
-            <input autoComplete="tel" maxLength={32} name="contact" type="tel" />
+            Votre numéro WhatsApp ou téléphone <span aria-hidden="true">*</span>
+            <input
+              autoComplete="tel"
+              maxLength={32}
+              name="contact"
+              placeholder="+237 6XX XXX XXX"
+              required
+              type="tel"
+            />
           </label>
           <label className="finder-consent">
-            <input name="contactConsent" type="checkbox" />
+            <input name="contactConsent" required type="checkbox" />
             J’accepte que le propriétaire utilise ce numéro pour me contacter au sujet de l’objet.
           </label>
 
