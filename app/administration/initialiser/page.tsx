@@ -52,10 +52,20 @@ async function BootstrapForm({ searchParams }: BootstrapPageProps) {
   ]);
   const config = getSuperAdminBootstrapConfig();
   const existingAdminCount = await prisma.user.count({ where: { role: "SUPER_ADMIN" } });
-  const isAuthorized =
-    Boolean(config) &&
-    Boolean(authUser.email_confirmed_at) &&
-    (config ? isSuperAdminBootstrapEmailAllowed(authUser.email, config) : false);
+  const emailConfirmed = Boolean(authUser.email_confirmed_at);
+  const isAuthorized = config
+    ? isSuperAdminBootstrapEmailAllowed(authUser.email, config)
+    : false;
+  const isAvailable = Boolean(config) && emailConfirmed && isAuthorized && existingAdminCount === 0;
+  const unavailableMessage = !config
+    ? "Les variables d’amorçage sont absentes ou invalides dans la configuration serveur. Vérifie l’environnement Production sur Vercel, puis redéploie."
+    : !emailConfirmed
+      ? "L’adresse e-mail de ce compte Supabase doit être confirmée avant l’initialisation."
+      : !isAuthorized
+        ? "L’adresse e-mail confirmée de cette session ne correspond pas à l’adresse autorisée par la configuration."
+        : existingAdminCount > 0
+          ? "Un profil Super Admin existe déjà dans la base utilisée par l’application. L’amorçage unique est fermé."
+          : null;
   const statusMessage = status ? statusMessages[status] : undefined;
 
   return (
@@ -71,9 +81,9 @@ async function BootstrapForm({ searchParams }: BootstrapPageProps) {
             {statusMessage}
           </p>
         )}
-        {existingAdminCount > 0 || !config || !isAuthorized ? (
+        {!isAvailable ? (
           <p className="bootstrap-unavailable" role="status">
-            L’initialisation n’est pas disponible pour ce compte.
+            {unavailableMessage}
           </p>
         ) : (
           <form action={bootstrapFirstSuperAdmin} className="auth-form bootstrap-form">
