@@ -17,6 +17,7 @@ type AdminPageProps = {
 };
 
 const feedbackMessages: Record<string, { tone: "success" | "error"; text: string }> = {
+  "bootstrap-complete": { tone: "success", text: "Le compte est maintenant Super Admin. Supprime les variables temporaires d’amorçage de Vercel." },
   "subscription-updated": { tone: "success", text: "L’abonnement et l’accès du client ont été mis à jour." },
   "payment-updated": { tone: "success", text: "Le statut du paiement a été mis à jour." },
   "client-not-found": { tone: "error", text: "Ce client B2B n’est pas disponible." },

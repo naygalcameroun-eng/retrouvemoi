@@ -3404,6 +3404,71 @@ a {
   .admin-updated-label {
     display: none;
   }
+}
+
+.bootstrap-content {
+  width: min(100% - 48px, 560px);
+  flex: 1;
+  margin: 0 auto;
+  padding: 70px 0 90px;
+}
+
+.bootstrap-card {
+  padding: 30px;
+  border: 1px solid #e5ebe4;
+  border-radius: 15px;
+  background: #fff;
+  box-shadow: 0 16px 42px #1939430d;
+}
+
+.bootstrap-card h1 {
+  margin: 0;
+  font-size: clamp(29px, 5vw, 39px);
+  font-weight: 700;
+  letter-spacing: -0.055em;
+}
+
+.bootstrap-description {
+  margin: 10px 0 0;
+  color: #718283;
+  font-size: 12px;
+  line-height: 1.75;
+}
+
+.bootstrap-form {
+  margin-top: 24px;
+}
+
+.bootstrap-note,
+.bootstrap-unavailable {
+  margin: 0;
+  color: #718283;
+  font-size: 11px;
+  line-height: 1.65;
+}
+
+.bootstrap-unavailable {
+  margin-top: 20px;
+  padding: 12px 14px;
+  border: 1px solid #e8dfb8;
+  border-radius: 8px;
+  background: #fffdf3;
+  color: #6d643d;
+}
+
+.bootstrap-form .auth-submit {
+  margin-top: 2px;
+}
+
+@media (max-width: 760px) {
+  .bootstrap-content {
+    width: min(100% - 36px, 560px);
+    padding: 45px 0 60px;
+  }
+
+  .bootstrap-card {
+    padding: 23px 19px;
+  }
 
   .owner-home-link {
     font-size: 10px;

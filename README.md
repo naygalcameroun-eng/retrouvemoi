@@ -24,13 +24,11 @@ Après un signalement, le Finder reçoit une page de conversation privée access
 
 ## Administration globale
 
-La route `/administration` est réservée aux profils dont le rôle est `SUPER_ADMIN`. Pour attribuer ce rôle, créer d'abord un compte normal, récupérer son UUID dans Supabase Auth, puis exécuter dans l'éditeur SQL Supabase:
+La route `/administration` est réservée aux profils dont le rôle est `SUPER_ADMIN`. Pour amorcer le premier administrateur sans modifier directement la base:
 
-```sql
-UPDATE public.users
-SET role = 'SUPER_ADMIN'
-WHERE auth_user_id = '<UUID_DU_COMPTE>'::uuid
-  AND role = 'OWNER';
-```
+1. Dans Vercel Production, ajoute `SUPER_ADMIN_BOOTSTRAP_EMAIL` avec l'adresse confirmée du compte qui doit devenir administrateur.
+2. Génère un secret aléatoire dans un terminal Node avec `node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"` et ajoute-le comme variable secrète `SUPER_ADMIN_BOOTSTRAP_TOKEN`. Ne le mets jamais dans le code.
+3. Redéploie, connecte-toi avec le compte autorisé, puis ouvre `/administration/initialiser` et saisis le secret.
+4. Après la confirmation, supprime les deux variables d'amorçage de Vercel et redéploie. L'amorçage est unique et verrouillé côté base.
 
 Le tableau de bord affiche les tenants liés à un utilisateur `TENANT_ADMIN` comme clients B2B. Il permet de consulter les indicateurs globaux, modifier le plan/statut d'abonnement et vérifier les paiements des commandes. L'activation d'un abonnement active l'accès du tenant; les autres statuts le suspendent. La création/invitation de comptes B2B et leur espace dédié restent à implémenter.

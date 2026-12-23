@@ -1,0 +1,103 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { connection } from "next/server";
+import { Suspense } from "react";
+import { BrandMark, SiteFooter } from "../../components/site-chrome";
+import {
+  getSuperAdminBootstrapConfig,
+  isSuperAdminBootstrapEmailAllowed,
+} from "@/lib/super-admin-bootstrap";
+import { requireOwnerSession } from "@/lib/owner-session";
+import { bootstrapFirstSuperAdmin } from "./actions";
+
+export const metadata: Metadata = {
+  title: "Initialisation administrateur — RetrouveMoi",
+  robots: { index: false, follow: false },
+};
+
+type BootstrapPageProps = {
+  searchParams: Promise<{ status?: string }>;
+};
+
+const statusMessages: Record<string, string> = {
+  invalid: "Le secret est incorrect ou ce compte n’est pas autorisé.",
+  unavailable: "L’initialisation n’est pas disponible ou a déjà été effectuée.",
+};
+
+export default function BootstrapPage({ searchParams }: BootstrapPageProps) {
+  return (
+    <main className="auth-page admin-app">
+      <header className="owner-header section-wrap">
+        <Link className="brand" href="/" aria-label="RetrouveMoi, accueil">
+          <BrandMark />
+          <span>
+            Retrouve<span className="brand-accent">Moi</span>
+          </span>
+        </Link>
+        <Link className="owner-home-link" href="/espace-proprietaire">Retour à mon espace</Link>
+      </header>
+      <Suspense fallback={<p className="owner-loading">Vérification de l’accès…</p>}>
+        <BootstrapForm searchParams={searchParams} />
+      </Suspense>
+      <SiteFooter />
+    </main>
+  );
+}
+
+async function BootstrapForm({ searchParams }: BootstrapPageProps) {
+  await connection();
+  const [{ status }, { authUser, prisma }] = await Promise.all([
+    searchParams,
+    requireOwnerSession(),
+  ]);
+  const config = getSuperAdminBootstrapConfig();
+  const existingAdminCount = await prisma.user.count({ where: { role: "SUPER_ADMIN" } });
+  const isAuthorized =
+    Boolean(config) &&
+    Boolean(authUser.email_confirmed_at) &&
+    (config ? isSuperAdminBootstrapEmailAllowed(authUser.email, config) : false);
+  const statusMessage = status ? statusMessages[status] : undefined;
+
+  return (
+    <section className="bootstrap-content">
+      <div className="bootstrap-card">
+        <p className="section-kicker">Configuration initiale</p>
+        <h1>Activer le premier administrateur</h1>
+        <p className="bootstrap-description">
+          Cette opération est réservée à l’adresse autorisée par la configuration serveur et ne peut réussir qu’une seule fois.
+        </p>
+        {statusMessage && (
+          <p className="admin-feedback admin-feedback-error" role="alert">
+            {statusMessage}
+          </p>
+        )}
+        {existingAdminCount > 0 || !config || !isAuthorized ? (
+          <p className="bootstrap-unavailable" role="status">
+            L’initialisation n’est pas disponible pour ce compte.
+          </p>
+        ) : (
+          <form action={bootstrapFirstSuperAdmin} className="auth-form bootstrap-form">
+            <div className="auth-field">
+              <label htmlFor="bootstrap-token">Secret temporaire</label>
+              <input
+                autoComplete="off"
+                id="bootstrap-token"
+                maxLength={256}
+                minLength={32}
+                name="token"
+                required
+                type="password"
+              />
+            </div>
+            <p className="bootstrap-note">
+              Après activation, supprime les variables d’amorçage de Vercel et redéploie.
+            </p>
+            <button className="button button-primary auth-submit" type="submit">
+              Activer l’administration <span aria-hidden="true">→</span>
+            </button>
+          </form>
+        )}
+      </div>
+    </section>
+  );
+}
