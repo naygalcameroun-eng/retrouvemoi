@@ -14,6 +14,10 @@ const RETRYABLE_SCAN_ERRORS = new Set([
   "FormatException",
 ]);
 
+type QrScannerProps = {
+  onCodeScanned?: (code: string) => void;
+};
+
 function getCameraErrorMessage(error: unknown): string {
   if (error instanceof DOMException) {
     if (error.name === "NotAllowedError" || error.name === "SecurityError") {
@@ -28,7 +32,7 @@ function getCameraErrorMessage(error: unknown): string {
   return "La caméra n’a pas pu démarrer. Vérifiez les permissions ou saisissez le code manuellement.";
 }
 
-export default function QrScanner() {
+export default function QrScanner({ onCodeScanned }: QrScannerProps = {}) {
   const router = useRouter();
   const videoRef = useRef<HTMLVideoElement>(null);
   const controlsRef = useRef<IScannerControls | null>(null);
@@ -54,7 +58,11 @@ export default function QrScanner() {
     }
 
     stopCamera();
-    router.push(`/q/${code}`);
+    if (onCodeScanned) {
+      onCodeScanned(code);
+    } else {
+      router.push(`/q/${code}`);
+    }
   }
 
   async function startCamera() {
@@ -188,7 +196,8 @@ export default function QrScanner() {
           value={manualValue}
         />
         <button className="button button-primary" disabled={!manualValue.trim()} type="submit">
-          Ouvrir le badge <span aria-hidden="true">→</span>
+          {onCodeScanned ? "Préparer l’activation" : "Ouvrir le badge"}{" "}
+          <span aria-hidden="true">→</span>
         </button>
       </form>
 
