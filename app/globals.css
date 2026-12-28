@@ -3144,7 +3144,8 @@ a {
   color: #8d3935;
 }
 
-.admin-client-onboarding {
+.admin-client-onboarding,
+.admin-affiliate-invitation {
   display: grid;
   grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
   gap: 25px;
@@ -3155,13 +3156,15 @@ a {
   background: #fff;
 }
 
-.admin-client-onboarding h3 {
+.admin-client-onboarding h3,
+.admin-affiliate-invitation h3 {
   margin: 1px 0 0;
   font-size: 15px;
   font-weight: 700;
 }
 
-.admin-client-onboarding > div > p {
+.admin-client-onboarding > div > p,
+.admin-affiliate-invitation > div > p {
   max-width: 380px;
   margin: 8px 0 0;
   color: #718283;
@@ -3169,26 +3172,31 @@ a {
   line-height: 1.7;
 }
 
-.admin-client-form {
+.admin-client-form,
+.admin-affiliate-form {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: end;
   gap: 13px;
 }
 
-.admin-client-form-field {
+.admin-client-form-field,
+.admin-affiliate-field {
   display: grid;
   gap: 6px;
 }
 
-.admin-client-form-field label {
+.admin-client-form-field label,
+.admin-affiliate-field label {
   color: #53686a;
   font-size: 10px;
   font-weight: 650;
 }
 
 .admin-client-form-field input,
-.admin-client-form-field select {
+.admin-client-form-field select,
+.admin-affiliate-field input,
+.admin-affiliate-field select {
   width: 100%;
   min-height: 39px;
   padding: 0 11px;
@@ -3201,7 +3209,9 @@ a {
 }
 
 .admin-client-form-field input:focus-visible,
-.admin-client-form-field select:focus-visible {
+.admin-client-form-field select:focus-visible,
+.admin-affiliate-field input:focus-visible,
+.admin-affiliate-field select:focus-visible {
   outline: 2px solid #83a953;
   outline-offset: 2px;
 }
@@ -3296,7 +3306,18 @@ a {
   overflow-wrap: anywhere;
 }
 
-.admin-client-submit {
+.affiliate-test-link {
+  display: inline-block;
+  margin-top: 10px;
+  color: #4b7c28;
+  font-size: 11px;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.admin-client-submit,
+.admin-affiliate-submit {
   min-height: 39px;
   justify-self: start;
   padding: 0 15px;
@@ -3590,13 +3611,15 @@ a {
     padding: 18px;
   }
 
-  .admin-client-onboarding {
+  .admin-client-onboarding,
+  .admin-affiliate-invitation {
     grid-template-columns: 1fr;
     gap: 17px;
     padding: 18px;
   }
 
-  .admin-client-form {
+  .admin-client-form,
+  .admin-affiliate-form {
     grid-template-columns: 1fr;
   }
 

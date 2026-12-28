@@ -69,7 +69,7 @@ export async function inviteAffiliate(formData: FormData) {
   redirect("/administration?status=affiliate-invited#affiliates");
 }
 
-export async function updateClientOrderPayment(formData: FormData) {
+export async function updateOrderPayment(formData: FormData) {
   const orderId = getFormValue(formData, "orderId");
   const paymentStatus = getFormValue(formData, "paymentStatus");
 
@@ -77,14 +77,14 @@ export async function updateClientOrderPayment(formData: FormData) {
     !UUID_PATTERN.test(orderId) ||
     !isAllowedValue(paymentStatus, PAYMENT_STATUSES)
   ) {
-    redirect("/administration?status=invalid-payment#payments");
+    redirect("/administration?status=invalid-payment#sales");
   }
 
   const { prisma } = await requireSuperAdminSession();
   const order = await prisma.order.findUnique({ where: { id: orderId }, select: { id: true, affiliateId: true, amountXaf: true } });
 
   if (!order) {
-    redirect("/administration?status=order-not-found#payments");
+    redirect("/administration?status=order-not-found#sales");
   }
 
   await prisma.$transaction(async (transaction) => {
@@ -102,7 +102,7 @@ export async function updateClientOrderPayment(formData: FormData) {
   });
 
   revalidatePath("/administration");
-  redirect("/administration?status=payment-updated#payments");
+  redirect("/administration?status=payment-updated#sales");
 }
 
 export async function markAffiliateCommissionPaid(formData: FormData) {
