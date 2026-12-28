@@ -3,13 +3,10 @@
 import { randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { validateAdminClientRegistration } from "@/lib/auth-validation";
 import { requireSuperAdminSession } from "@/lib/super-admin-session";
 import { createSupabaseAdminClient } from "@/lib/supabase-admin";
 import { getSiteOrigin, getSupabaseConfig } from "@/lib/supabase-config";
 
-const SUBSCRIPTION_PLANS = ["SAAS_MONTHLY", "PARTNERSHIP", "CUSTOM"] as const;
-const SUBSCRIPTION_STATUSES = ["PENDING", "ACTIVE", "SUSPENDED", "CANCELLED"] as const;
 const PAYMENT_STATUSES = ["PENDING", "PAID", "FAILED", "REFUNDED"] as const;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -18,162 +15,58 @@ function getFormValue(formData: FormData, key: string): string {
   return typeof value === "string" ? value.trim() : "";
 }
 
-function isAllowedValue<const T extends readonly string[]>(
-  value: string,
-  allowedValues: T,
-): value is T[number] {
-  return allowedValues.some((allowedValue) => allowedValue === value);
+function isAllowedValue<const T extends readonly string[]>(value: string, allowedValues: T): value is T[number] {
+  return allowedValues.includes(value);
 }
 
-export async function inviteB2BClient(formData: FormData) {
-  const { prisma } = await requireSuperAdminSession();
-  const registration = validateAdminClientRegistration({
-    companyName: getFormValue(formData, "companyName"),
-    contactName: getFormValue(formData, "contactName"),
-    email: getFormValue(formData, "email"),
-    whatsapp: getFormValue(formData, "whatsapp"),
-    plan: getFormValue(formData, "plan"),
-  });
-
-  if (!registration.ok) {
-    redirect("/administration?status=invalid-client-details#clients");
+export async function inviteAffiliate(formData: FormData) {
+  const { profile, prisma } = await requireSuperAdminSession();
+  const name = getFormValue(formData, "name");
+  const email = getFormValue(formData, "email").toLowerCase();
+  const whatsapp = getFormValue(formData, "whatsapp").replace(/[()\s.-]/g, "");
+  if (name.length < 2 || name.length > 160 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 320 || !/^\+?\d{7,15}$/.test(whatsapp)) {
+    redirect("/administration?status=invalid-affiliate#affiliates");
   }
 
   const siteOrigin = getSiteOrigin();
-  if (
-    !getSupabaseConfig() ||
-    !siteOrigin ||
-    !process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()
-  ) {
-    redirect("/administration?status=client-invite-configuration#clients");
+  if (!getSupabaseConfig() || !siteOrigin || !process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()) {
+    redirect("/administration?status=affiliate-invite-configuration#affiliates");
+  }
+  if (await prisma.user.findFirst({ where: { email: { equals: email, mode: "insensitive" } }, select: { id: true } })) {
+    redirect("/administration?status=affiliate-email-in-use#affiliates");
   }
 
-  const existingUser = await prisma.user.findFirst({
-    where: { email: { equals: registration.value.email, mode: "insensitive" } },
-    select: { id: true },
-  });
-  if (existingUser) {
-    redirect("/administration?status=client-email-in-use#clients");
-  }
-
-  const createdClient = await prisma.$transaction(async (transaction) => {
-    const tenant = await transaction.tenant.create({
-      data: {
-        name: registration.value.companyName,
-        prefix: randomBytes(6).toString("hex").toUpperCase(),
-        subscriptionPlan: registration.value.plan,
-        subscriptionStatus: "PENDING",
-        status: "SUSPENDED",
-      },
-    });
-    const tenantAdmin = await transaction.user.create({
-      data: {
-        tenantId: tenant.id,
-        name: registration.value.contactName,
-        email: registration.value.email,
-        whatsapp: registration.value.whatsapp,
-        role: "TENANT_ADMIN",
-      },
+  const code = randomBytes(8).toString("hex").toUpperCase();
+  const created = await prisma.$transaction(async (transaction) => {
+    const user = await transaction.user.create({
+      data: { tenantId: profile.tenantId, name, email, whatsapp, role: "AFFILIATE" },
       select: { id: true },
     });
-
-    return { tenant, tenantAdmin };
+    const affiliate = await transaction.affiliate.create({ data: { userId: user.id, code } });
+    return { userId: user.id, affiliateId: affiliate.id };
   });
 
   const redirectUrl = new URL("/auth/callback", siteOrigin);
-  redirectUrl.searchParams.set("next", "/espace-client");
-
-  let invitedUserId: string | null = null;
-  let invitationWasRejected = false;
+  redirectUrl.searchParams.set("next", "/espace-affilie");
   try {
-    const { data, error } = await createSupabaseAdminClient().auth.admin.inviteUserByEmail(
-      registration.value.email,
-      {
-        data: {
-          name: registration.value.contactName,
-          whatsapp: registration.value.whatsapp,
-        },
-        redirectTo: redirectUrl.toString(),
-      },
-    );
-
-    if (error || !data.user) {
-      invitationWasRejected = true;
-    } else {
-      invitedUserId = data.user.id;
-    }
-  } catch {
-    console.error("The B2B invitation request did not return a confirmed result.");
-  }
-
-  if (invitationWasRejected) {
-    console.error("Supabase rejected the B2B invitation request.");
-    await prisma.$transaction([
-      prisma.user.delete({ where: { id: createdClient.tenantAdmin.id } }),
-      prisma.tenant.delete({ where: { id: createdClient.tenant.id } }),
-    ]);
-    redirect("/administration?status=client-invite-failed#clients");
-  }
-
-  if (!invitedUserId) {
-    revalidatePath("/administration");
-    redirect("/administration?status=client-invite-pending#clients");
-  }
-
-  const linkedProfile = await prisma.user.updateMany({
-    where: { id: createdClient.tenantAdmin.id, authUserId: null },
-    data: { authUserId: invitedUserId },
-  });
-  if (linkedProfile.count === 0) {
-    const currentProfile = await prisma.user.findUnique({
-      where: { authUserId: invitedUserId },
-      select: { id: true },
+    const { data, error } = await createSupabaseAdminClient().auth.admin.inviteUserByEmail(email, {
+      data: { name, whatsapp, account_type: "affiliate" },
+      redirectTo: redirectUrl.toString(),
     });
-    if (currentProfile?.id !== createdClient.tenantAdmin.id) {
-      console.error("The invited B2B account could not be linked to its client profile.");
-      revalidatePath("/administration");
-      redirect("/administration?status=client-invite-link-failed#clients");
+    if (error || !data.user) {
+      await prisma.user.delete({ where: { id: created.userId } });
+      redirect("/administration?status=affiliate-invite-failed#affiliates");
     }
+    await prisma.user.update({ where: { id: created.userId }, data: { authUserId: data.user.id } });
+  } catch (error) {
+    if (error instanceof Error && error.message.includes("NEXT_REDIRECT")) throw error;
+    await prisma.user.delete({ where: { id: created.userId } }).catch(() => undefined);
+    console.error("The affiliate invitation request did not return a confirmed result.");
+    redirect("/administration?status=affiliate-invite-failed#affiliates");
   }
 
   revalidatePath("/administration");
-  redirect("/administration?status=client-invited#clients");
-}
-
-export async function updateClientSubscription(formData: FormData) {
-  const tenantId = getFormValue(formData, "tenantId");
-  const plan = getFormValue(formData, "plan");
-  const subscriptionStatus = getFormValue(formData, "subscriptionStatus");
-
-  if (
-    !UUID_PATTERN.test(tenantId) ||
-    !isAllowedValue(plan, SUBSCRIPTION_PLANS) ||
-    !isAllowedValue(subscriptionStatus, SUBSCRIPTION_STATUSES)
-  ) {
-    redirect("/administration?status=invalid-subscription#clients");
-  }
-
-  const { prisma } = await requireSuperAdminSession();
-  const client = await prisma.tenant.findFirst({
-    where: { id: tenantId, users: { some: { role: "TENANT_ADMIN" } } },
-    select: { id: true },
-  });
-
-  if (!client) {
-    redirect("/administration?status=client-not-found#clients");
-  }
-
-  await prisma.tenant.update({
-    where: { id: client.id },
-    data: {
-      subscriptionPlan: plan,
-      subscriptionStatus,
-      status: subscriptionStatus === "ACTIVE" ? "ACTIVE" : "SUSPENDED",
-    },
-  });
-
-  revalidatePath("/administration");
-  redirect("/administration?status=subscription-updated#clients");
+  redirect("/administration?status=affiliate-invited#affiliates");
 }
 
 export async function updateClientOrderPayment(formData: FormData) {
@@ -188,23 +81,40 @@ export async function updateClientOrderPayment(formData: FormData) {
   }
 
   const { prisma } = await requireSuperAdminSession();
-  const order = await prisma.order.findFirst({
-    where: {
-      id: orderId,
-      tenant: { is: { users: { some: { role: "TENANT_ADMIN" } } } },
-    },
-    select: { id: true, tenantId: true },
-  });
+  const order = await prisma.order.findUnique({ where: { id: orderId }, select: { id: true, affiliateId: true, amountXaf: true } });
 
   if (!order) {
     redirect("/administration?status=order-not-found#payments");
   }
 
-  await prisma.order.update({
-    where: { tenantId_id: { tenantId: order.tenantId, id: order.id } },
-    data: { paymentStatus },
+  await prisma.$transaction(async (transaction) => {
+    await transaction.order.update({ where: { id: order.id }, data: { paymentStatus } });
+    if (!order.affiliateId) return;
+    if (paymentStatus === "PAID") {
+      await transaction.affiliateCommission.upsert({
+        where: { orderId: order.id },
+        create: { affiliateId: order.affiliateId, orderId: order.id, rateBps: 1000, amountXaf: Math.floor(order.amountXaf / 10) },
+        update: { affiliateId: order.affiliateId, status: "PENDING", paidAt: null, amountXaf: Math.floor(order.amountXaf / 10) },
+      });
+    } else {
+      await transaction.affiliateCommission.updateMany({ where: { orderId: order.id }, data: { status: "VOID", paidAt: null } });
+    }
   });
 
   revalidatePath("/administration");
   redirect("/administration?status=payment-updated#payments");
+}
+
+export async function markAffiliateCommissionPaid(formData: FormData) {
+  const commissionId = getFormValue(formData, "commissionId");
+  if (!UUID_PATTERN.test(commissionId)) redirect("/administration?status=invalid-commission#commissions");
+  const { prisma } = await requireSuperAdminSession();
+  const updated = await prisma.affiliateCommission.updateMany({
+    where: { id: commissionId, status: "PENDING" },
+    data: { status: "PAID", paidAt: new Date() },
+  });
+  if (updated.count === 0) redirect("/administration?status=commission-not-found#commissions");
+  revalidatePath("/administration");
+  revalidatePath("/espace-affilie");
+  redirect("/administration?status=commission-paid#commissions");
 }

@@ -4,429 +4,97 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { BrandMark, SiteFooter } from "../components/site-chrome";
 import { signOutOwner } from "../auth/actions";
-import {
-  inviteB2BClient,
-  updateClientOrderPayment,
-  updateClientSubscription,
-} from "./actions";
+import { inviteAffiliate, markAffiliateCommissionPaid, updateClientOrderPayment } from "./actions";
 import { requireSuperAdminSession } from "@/lib/super-admin-session";
 
-export const metadata: Metadata = {
-  title: "Administration globale — RetrouveMoi",
-  robots: { index: false, follow: false },
-};
+export const metadata: Metadata = { title: "Administration globale — RetrouveMoi", robots: { index: false, follow: false } };
+type Props = { searchParams: Promise<{ status?: string }> };
 
-type AdminPageProps = {
-  searchParams: Promise<{ status?: string }>;
-};
-
-const feedbackMessages: Record<string, { tone: "success" | "error"; text: string }> = {
-  "bootstrap-complete": { tone: "success", text: "Le compte est maintenant Super Admin. Supprime les variables temporaires d’amorçage de Vercel." },
-  "client-invited": { tone: "success", text: "Le client B2B a été créé et son invitation a été envoyée. Son accès reste suspendu jusqu’à l’activation de l’abonnement." },
-  "client-invite-pending": { tone: "error", text: "Le profil client est créé, mais Supabase n’a pas confirmé l’envoi de l’invitation. Vérifie l’utilisateur dans Supabase Auth avant de réessayer." },
-  "client-invite-configuration": { tone: "error", text: "L’invitation nécessite l’URL du site, la configuration Supabase et SUPABASE_SERVICE_ROLE_KEY côté serveur." },
-  "client-invite-failed": { tone: "error", text: "Supabase a refusé l’invitation. Aucun nouveau client n’a été conservé; vérifie l’adresse e-mail et la configuration Auth." },
-  "client-invite-link-failed": { tone: "error", text: "Le compte d’authentification existe, mais son profil client n’a pas pu être lié. Ne renvoie pas une deuxième invitation; vérifie les comptes dans Supabase Auth." },
-  "invalid-client-details": { tone: "error", text: "Vérifie le nom de l’entreprise, le contact, son e-mail, son numéro WhatsApp et l’offre sélectionnée." },
-  "client-email-in-use": { tone: "error", text: "Cette adresse e-mail est déjà associée à un compte RetrouveMoi." },
-  "subscription-updated": { tone: "success", text: "L’abonnement et l’accès du client ont été mis à jour." },
-  "payment-updated": { tone: "success", text: "Le statut du paiement a été mis à jour." },
-  "client-not-found": { tone: "error", text: "Ce client B2B n’est pas disponible." },
-  "order-not-found": { tone: "error", text: "Cette commande n’est pas disponible." },
-  "invalid-subscription": { tone: "error", text: "Les informations d’abonnement ne sont pas valides." },
+const messages: Record<string, { tone: "success" | "error"; text: string }> = {
+  "bootstrap-complete": { tone: "success", text: "Le compte est maintenant Super Admin. Supprime les variables temporaires d’amorçage." },
+  "affiliate-invited": { tone: "success", text: "L’invitation affiliée a été envoyée." },
+  "affiliate-invite-failed": { tone: "error", text: "L’invitation n’a pas abouti. Vérifie l’adresse e-mail et la configuration Supabase." },
+  "affiliate-invite-configuration": { tone: "error", text: "L’invitation nécessite l’URL du site, la configuration Supabase et SUPABASE_SERVICE_ROLE_KEY." },
+  "affiliate-email-in-use": { tone: "error", text: "Cette adresse est déjà associée à un compte RetrouveMoi." },
+  "invalid-affiliate": { tone: "error", text: "Vérifie le nom, l’e-mail et le numéro WhatsApp de l’affilié." },
+  "payment-updated": { tone: "success", text: "Le paiement a été mis à jour. La commission de 10 % a été recalculée." },
   "invalid-payment": { tone: "error", text: "Le statut de paiement sélectionné n’est pas valide." },
+  "commission-paid": { tone: "success", text: "La commission a été marquée comme versée." },
+  "commission-not-found": { tone: "error", text: "Cette commission n’est plus en attente." },
 };
+const packLabels = { SOLO: "Solo", STUDENT: "Étudiant", MOTO_TAXI: "Moto / Taxi", FAMILY: "Famille", CUSTOM: "Personnalisé" } as const;
+const paymentLabels = { PENDING: "À vérifier", PAID: "Payée", FAILED: "Échouée", REFUNDED: "Remboursée" } as const;
+const affiliateLabels = { INVITED: "Invitation envoyée", ACTIVE: "Actif", SUSPENDED: "Suspendu" } as const;
+const commissionLabels = { PENDING: "À verser", PAID: "Versée", VOID: "Annulée" } as const;
+const money = (amount: number) => new Intl.NumberFormat("fr-FR").format(amount);
+const date = (value: Date) => new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium" }).format(value);
 
-const planLabels: Record<string, string> = {
-  SAAS_MONTHLY: "SaaS mensuel",
-  PARTNERSHIP: "Partenariat",
-  CUSTOM: "Personnalisé",
-};
-
-const subscriptionStatusLabels: Record<string, string> = {
-  PENDING: "En attente",
-  ACTIVE: "Actif",
-  SUSPENDED: "Suspendu",
-  CANCELLED: "Résilié",
-};
-
-const paymentStatusLabels = {
-  PENDING: "En attente",
-  PAID: "Payé",
-  FAILED: "Échoué",
-  REFUNDED: "Remboursé",
-} as const;
-
-const packTypeLabels = {
-  SOLO: "Solo",
-  STUDENT: "Étudiant",
-  MOTO_TAXI: "Moto / Taxi",
-  FAMILY: "Famille",
-  CUSTOM: "Personnalisé",
-} as const;
-
-function formatNumber(value: number): string {
-  return new Intl.NumberFormat("fr-FR").format(value);
+function Feedback({ status }: { status?: string }) {
+  const entry = status ? messages[status] : undefined;
+  return entry ? <p className={`admin-feedback admin-feedback-${entry.tone}`} role={entry.tone === "error" ? "alert" : "status"}>{entry.text}</p> : null;
 }
 
-function formatDate(date: Date): string {
-  return new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium" }).format(date);
+export default function AdministrationPage({ searchParams }: Props) {
+  return <main className="auth-page admin-app">
+    <header className="owner-header section-wrap">
+      <Link className="brand" href="/" aria-label="RetrouveMoi, accueil"><BrandMark /><span>Retrouve<span className="brand-accent">Moi</span></span></Link>
+      <div className="owner-header-actions"><span className="admin-role-label">Administration globale</span><form action={signOutOwner}><button className="owner-signout" type="submit">Se déconnecter</button></form></div>
+    </header>
+    <Suspense fallback={<p className="owner-loading">Chargement de l’administration…</p>}><Dashboard searchParams={searchParams} /></Suspense>
+    <SiteFooter />
+  </main>;
 }
 
-function AdminFeedback({ status }: { status?: string }) {
-  const message = status ? feedbackMessages[status] : undefined;
-  if (!message) {
-    return null;
-  }
-
-  return (
-    <p
-      className={`admin-feedback admin-feedback-${message.tone}`}
-      role={message.tone === "error" ? "alert" : "status"}
-    >
-      {message.text}
-    </p>
-  );
-}
-
-export default function AdministrationPage({ searchParams }: AdminPageProps) {
-  return (
-    <main className="auth-page admin-app">
-      <header className="owner-header section-wrap">
-        <Link className="brand" href="/" aria-label="RetrouveMoi, accueil">
-          <BrandMark />
-          <span>
-            Retrouve<span className="brand-accent">Moi</span>
-          </span>
-        </Link>
-        <div className="owner-header-actions">
-          <span className="admin-role-label">Administration globale</span>
-          <form action={signOutOwner}>
-            <button className="owner-signout" type="submit">Se déconnecter</button>
-          </form>
-        </div>
-      </header>
-      <Suspense fallback={<p className="owner-loading">Chargement de l’administration…</p>}>
-        <AdminDashboard searchParams={searchParams} />
-      </Suspense>
-      <SiteFooter />
-    </main>
-  );
-}
-
-async function AdminDashboard({ searchParams }: AdminPageProps) {
+async function Dashboard({ searchParams }: Props) {
   await connection();
-  const [{ status }, { profile, prisma }] = await Promise.all([
-    searchParams,
-    requireSuperAdminSession(),
-  ]);
-  const clientTenantFilter = { users: { some: { role: "TENANT_ADMIN" as const } } };
-  const clientOrderFilter = {
-    tenant: { is: clientTenantFilter },
-  };
-  const [
-    clientCount,
-    activeClientCount,
-    packCount,
-    activeQrCount,
-    pendingPaymentCount,
-    clients,
-    recentOrders,
-  ] = await Promise.all([
-    prisma.tenant.count({ where: clientTenantFilter }),
-    prisma.tenant.count({ where: { ...clientTenantFilter, status: "ACTIVE" } }),
-    prisma.pack.count({ where: { tenant: { is: clientTenantFilter } } }),
-    prisma.qrCode.count({
-      where: { tenant: { is: clientTenantFilter }, status: "ACTIVE" },
-    }),
-    prisma.order.count({
-      where: { ...clientOrderFilter, paymentStatus: "PENDING" },
-    }),
-    prisma.tenant.findMany({
-      where: clientTenantFilter,
-      include: {
-        users: {
-          where: { role: "TENANT_ADMIN" },
-          select: { name: true, email: true, authUserId: true },
-          orderBy: { createdAt: "asc" },
-          take: 1,
-        },
-        _count: { select: { packs: true, qrCodes: true, orders: true } },
-      },
-      orderBy: { createdAt: "desc" },
-      take: 100,
-    }),
-    prisma.order.findMany({
-      where: clientOrderFilter,
-      include: { tenant: { select: { name: true } } },
-      orderBy: { createdAt: "desc" },
-      take: 12,
-    }),
+  const [{ status }, { profile, prisma }] = await Promise.all([searchParams, requireSuperAdminSession()]);
+  const [affiliateCount, activeAffiliateCount, paidOrderCount, pendingTotal, affiliates, recentOrders, pendingCommissions] = await Promise.all([
+    prisma.affiliate.count(),
+    prisma.affiliate.count({ where: { status: "ACTIVE" } }),
+    prisma.order.count({ where: { paymentStatus: "PAID" } }),
+    prisma.affiliateCommission.aggregate({ where: { status: "PENDING" }, _sum: { amountXaf: true } }),
+    prisma.affiliate.findMany({ include: { user: { select: { name: true, email: true, whatsapp: true } }, _count: { select: { orders: true } } }, orderBy: { createdAt: "desc" }, take: 100 }),
+    prisma.order.findMany({ include: { affiliate: { include: { user: { select: { name: true } } } }, commission: true }, orderBy: { createdAt: "desc" }, take: 30 }),
+    prisma.affiliateCommission.findMany({ where: { status: "PENDING" }, include: { affiliate: { include: { user: { select: { name: true } } } }, order: { select: { customerName: true, amountXaf: true } } }, orderBy: { createdAt: "asc" }, take: 100 }),
   ]);
 
-  return (
-    <section className="admin-content section-wrap">
-      <div className="admin-welcome">
-        <div>
-          <p className="section-kicker">Pilotage de la plateforme</p>
-          <h1>Bonjour {profile.name}</h1>
-          <p>Suivez les clients B2B, leurs abonnements et les paiements depuis un espace centralisé.</p>
-        </div>
-        <span className="admin-secure-badge">Accès Super Admin</span>
+  return <section className="admin-content section-wrap">
+    <div className="admin-welcome"><div><p className="section-kicker">Pilotage de la plateforme</p><h1>Bonjour {profile.name}</h1><p>Invitez vos affiliés et suivez les ventes et commissions de 10 %.</p></div><span className="admin-secure-badge">Accès Super Admin</span></div>
+    <nav className="owner-dashboard-nav admin-nav" aria-label="Administration"><a href="#overview">Vue d’ensemble</a><a href="#affiliates">Affiliés</a><a href="#commissions">Commissions</a><a href="#sales">Ventes</a></nav>
+    <Feedback status={status} />
+    <section aria-labelledby="overview-title" id="overview">
+      <div className="admin-section-heading"><div><p className="section-kicker">Indicateurs globaux</p><h2 id="overview-title">Vue d’ensemble</h2></div><span className="admin-updated-label">Données en temps réel</span></div>
+      <div className="owner-stats-grid admin-stats-grid">
+        <article className="owner-stat-card"><span className="owner-stat-icon" aria-hidden="true">AFF</span><strong className="owner-stat-value">{money(affiliateCount)}</strong><span className="owner-stat-label">Comptes affiliés</span></article>
+        <article className="owner-stat-card"><span className="owner-stat-icon" aria-hidden="true">✓</span><strong className="owner-stat-value">{money(activeAffiliateCount)}</strong><span className="owner-stat-label">Affiliés actifs</span></article>
+        <article className="owner-stat-card"><span className="owner-stat-icon" aria-hidden="true">XAF</span><strong className="owner-stat-value">{money(pendingTotal._sum.amountXaf ?? 0)}</strong><span className="owner-stat-label">Commissions à verser</span></article>
+        <article className="owner-stat-card"><span className="owner-stat-icon" aria-hidden="true">↗</span><strong className="owner-stat-value">{money(paidOrderCount)}</strong><span className="owner-stat-label">Commandes payées</span></article>
       </div>
-
-      <nav className="owner-dashboard-nav admin-nav" aria-label="Administration">
-        <a href="#overview">Vue d’ensemble</a>
-        <a href="#clients">Clients B2B</a>
-        <a href="#payments">Paiements</a>
-      </nav>
-
-      <AdminFeedback status={status} />
-
-      <section aria-labelledby="overview-title" id="overview">
-        <div className="admin-section-heading">
-          <div>
-            <p className="section-kicker">Indicateurs globaux</p>
-            <h2 id="overview-title">Vue d’ensemble</h2>
-          </div>
-          <span className="admin-updated-label">Données en temps réel</span>
-        </div>
-        <div className="owner-stats-grid admin-stats-grid">
-          <article className="owner-stat-card">
-            <span className="owner-stat-icon" aria-hidden="true">B2B</span>
-            <strong className="owner-stat-value">{formatNumber(clientCount)}</strong>
-            <span className="owner-stat-label">Clients SaaS</span>
-          </article>
-          <article className="owner-stat-card">
-            <span className="owner-stat-icon" aria-hidden="true">✓</span>
-            <strong className="owner-stat-value">{formatNumber(activeClientCount)}</strong>
-            <span className="owner-stat-label">Accès actifs</span>
-          </article>
-          <article className="owner-stat-card">
-            <span className="owner-stat-icon" aria-hidden="true">QR</span>
-            <strong className="owner-stat-value">{formatNumber(packCount)}</strong>
-            <span className="owner-stat-label">Packs chez les clients B2B</span>
-          </article>
-          <article className="owner-stat-card">
-            <span className="owner-stat-icon" aria-hidden="true">XAF</span>
-            <strong className="owner-stat-value">{formatNumber(pendingPaymentCount)}</strong>
-            <span className="owner-stat-label">Paiements à vérifier</span>
-          </article>
-        </div>
-        <p className="admin-metric-note">
-          {formatNumber(activeQrCount)} QR actifs sur les comptes clients B2B.
-        </p>
-      </section>
-
-      <section aria-labelledby="clients-title" className="admin-section" id="clients">
-        <div className="admin-section-heading">
-          <div>
-            <p className="section-kicker">Comptes professionnels</p>
-            <h2 id="clients-title">Clients B2B</h2>
-          </div>
-          <span className="owner-section-count">{formatNumber(clientCount)} client(s)</span>
-        </div>
-        <p className="admin-section-description">
-          Chaque client est isolé dans son tenant. La modification du statut d’abonnement active ou suspend son accès.
-        </p>
-        <div className="admin-client-onboarding">
-          <div>
-            <h3>Inviter un client professionnel</h3>
-            <p>
-              Le contact recevra un lien d’invitation par e-mail. Le compte démarre en attente et reste suspendu
-              jusqu’à l’activation de son abonnement.
-            </p>
-          </div>
-          <form action={inviteB2BClient} className="admin-client-form">
-            <div className="admin-client-form-field">
-              <label htmlFor="client-company-name">Nom de l’entreprise</label>
-              <input autoComplete="organization" id="client-company-name" maxLength={120} name="companyName" required />
-            </div>
-            <div className="admin-client-form-field">
-              <label htmlFor="client-contact-name">Nom du contact administrateur</label>
-              <input autoComplete="name" id="client-contact-name" maxLength={160} name="contactName" required />
-            </div>
-            <div className="admin-client-form-field">
-              <label htmlFor="client-email">E-mail professionnel</label>
-              <input autoComplete="email" id="client-email" maxLength={320} name="email" required type="email" />
-            </div>
-            <div className="admin-client-form-field">
-              <label htmlFor="client-whatsapp">WhatsApp du contact</label>
-              <input autoComplete="tel" id="client-whatsapp" maxLength={32} name="whatsapp" required type="tel" />
-            </div>
-            <div className="admin-client-form-field">
-              <label htmlFor="client-plan">Offre initiale</label>
-              <select defaultValue="SAAS_MONTHLY" id="client-plan" name="plan" required>
-                {Object.entries(planLabels).map(([value, label]) => (
-                  <option key={value} value={value}>{label}</option>
-                ))}
-              </select>
-            </div>
-            <button className="button button-primary admin-client-submit" type="submit">
-              Créer le compte et envoyer l’invitation
-            </button>
-          </form>
-        </div>
-        {clients.length === 0 ? (
-          <div className="admin-empty-state">
-            <span aria-hidden="true">01</span>
-            <div>
-              <h3>Aucun compte client B2B pour le moment</h3>
-              <p>
-                Les espaces propriétaires existants ne sont pas comptés comme clients SaaS. Les nouveaux comptes
-                professionnels apparaîtront ici après leur invitation.
-              </p>
-            </div>
-          </div>
-        ) : (
-          <div className="admin-table-wrap">
-            <table className="admin-table">
-              <thead>
-                <tr>
-                  <th scope="col">Client</th>
-                  <th scope="col">Abonnement</th>
-                  <th scope="col">Activité</th>
-                  <th scope="col">Accès</th>
-                  <th scope="col">Gérer l’abonnement</th>
-                </tr>
-              </thead>
-              <tbody>
-                {clients.map((client) => {
-                  const tenantAdmin = client.users[0];
-                  const plan = client.subscriptionPlan ?? "";
-                  const subscriptionStatus = client.subscriptionStatus ?? "PENDING";
-
-                  return (
-                    <tr key={client.id}>
-                      <td>
-                        <strong>{client.name}</strong>
-                        <span className="admin-table-secondary">
-                          {tenantAdmin?.email ?? tenantAdmin?.name ?? "Contact non renseigné"}
-                        </span>
-                        {tenantAdmin && (
-                          <span className="admin-table-secondary">
-                            {tenantAdmin.authUserId ? "Compte d’authentification lié" : "Invitation à vérifier"}
-                          </span>
-                        )}
-                        <span className="admin-table-secondary">Créé le {formatDate(client.createdAt)}</span>
-                      </td>
-                      <td>
-                        <strong>{planLabels[plan] ?? "Non défini"}</strong>
-                        <span className={`admin-status-pill admin-status-${subscriptionStatus.toLowerCase()}`}>
-                          {subscriptionStatusLabels[subscriptionStatus] ?? "Non défini"}
-                        </span>
-                      </td>
-                      <td>
-                        <span>{formatNumber(client._count.packs)} packs</span>
-                        <span className="admin-table-secondary">
-                          {formatNumber(client._count.qrCodes)} QR · {formatNumber(client._count.orders)} commande(s)
-                        </span>
-                      </td>
-                      <td>
-                        <span className={`admin-status-pill admin-status-${client.status.toLowerCase()}`}>
-                          {client.status === "ACTIVE" ? "Actif" : "Suspendu"}
-                        </span>
-                      </td>
-                      <td>
-                        <form action={updateClientSubscription} className="admin-inline-form">
-                          <input name="tenantId" type="hidden" value={client.id} />
-                          <label className="admin-visually-hidden" htmlFor={`plan-${client.id}`}>Offre</label>
-                          <select defaultValue={plan} id={`plan-${client.id}`} name="plan">
-                            <option value="">Choisir une offre</option>
-                            {Object.entries(planLabels).map(([value, label]) => (
-                              <option key={value} value={value}>{label}</option>
-                            ))}
-                          </select>
-                          <label className="admin-visually-hidden" htmlFor={`subscription-${client.id}`}>
-                            Statut de l’abonnement
-                          </label>
-                          <select
-                            defaultValue={subscriptionStatus}
-                            id={`subscription-${client.id}`}
-                            name="subscriptionStatus"
-                          >
-                            {Object.entries(subscriptionStatusLabels).map(([value, label]) => (
-                              <option key={value} value={value}>{label}</option>
-                            ))}
-                          </select>
-                          <button className="button button-primary admin-save-button" type="submit">
-                            Enregistrer
-                          </button>
-                        </form>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
-
-      <section aria-labelledby="payments-title" className="admin-section" id="payments">
-        <div className="admin-section-heading">
-          <div>
-            <p className="section-kicker">Suivi financier</p>
-            <h2 id="payments-title">Paiements récents</h2>
-          </div>
-          <span className="owner-section-count">12 dernières commandes</span>
-        </div>
-        <p className="admin-section-description">
-          Mise à jour manuelle du statut après vérification auprès du moyen de paiement.
-        </p>
-        {recentOrders.length === 0 ? (
-          <div className="admin-empty-state admin-empty-state-compact">
-            <span aria-hidden="true">02</span>
-            <div>
-              <h3>Aucun paiement client à afficher</h3>
-              <p>Les commandes créées dans les tenants B2B apparaîtront ici.</p>
-            </div>
-          </div>
-        ) : (
-          <div className="admin-table-wrap">
-            <table className="admin-table admin-payment-table">
-              <thead>
-                <tr>
-                  <th scope="col">Commande</th>
-                  <th scope="col">Client B2B</th>
-                  <th scope="col">Pack</th>
-                  <th scope="col">Montant</th>
-                  <th scope="col">Paiement</th>
-                </tr>
-              </thead>
-              <tbody>
-                {recentOrders.map((order) => (
-                  <tr key={order.id}>
-                    <td>
-                      <strong>{order.customerName}</strong>
-                      <span className="admin-table-secondary">{formatDate(order.createdAt)}</span>
-                    </td>
-                    <td>{order.tenant.name}</td>
-                    <td>{packTypeLabels[order.packType]}</td>
-                    <td>{formatNumber(order.amountXaf)} FCFA</td>
-                    <td>
-                      <form action={updateClientOrderPayment} className="admin-inline-form admin-payment-form">
-                        <input name="orderId" type="hidden" value={order.id} />
-                        <label className="admin-visually-hidden" htmlFor={`payment-${order.id}`}>
-                          Statut de paiement pour {order.customerName}
-                        </label>
-                        <select defaultValue={order.paymentStatus} id={`payment-${order.id}`} name="paymentStatus">
-                          {Object.entries(paymentStatusLabels).map(([value, label]) => (
-                            <option key={value} value={value}>{label}</option>
-                          ))}
-                        </select>
-                        <button className="button button-primary admin-save-button" type="submit">
-                          Mettre à jour
-                        </button>
-                      </form>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
     </section>
-  );
+
+    <section aria-labelledby="affiliates-title" className="admin-section" id="affiliates">
+      <div className="admin-section-heading"><div><p className="section-kicker">Réseau de vente</p><h2 id="affiliates-title">Affiliés</h2></div><span className="owner-section-count">{money(affiliateCount)} compte(s)</span></div>
+      <p className="admin-section-description">Chaque affilié reçoit un lien personnel et touche 10 % sur les commandes payées qui lui sont attribuées.</p>
+      <div className="admin-client-onboarding"><div><h3>Inviter un affilié</h3><p>La personne reçoit un e-mail pour activer son compte et accéder à son lien.</p></div>
+        <form action={inviteAffiliate} className="admin-client-form">
+          <div className="admin-client-form-field"><label htmlFor="affiliate-name">Nom complet</label><input autoComplete="name" id="affiliate-name" maxLength={160} name="name" required /></div>
+          <div className="admin-client-form-field"><label htmlFor="affiliate-email">Adresse e-mail</label><input autoComplete="email" id="affiliate-email" maxLength={320} name="email" required type="email" /></div>
+          <div className="admin-client-form-field"><label htmlFor="affiliate-whatsapp">WhatsApp</label><input autoComplete="tel" id="affiliate-whatsapp" maxLength={32} name="whatsapp" required type="tel" /></div>
+          <button className="button button-primary admin-client-submit" type="submit">Envoyer l’invitation</button>
+        </form>
+      </div>
+      {affiliates.length === 0 ? <div className="admin-empty-state"><span aria-hidden="true">01</span><div><h3>Aucun affilié pour le moment</h3><p>Envoyez une invitation pour démarrer le programme.</p></div></div> : <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Affilié</th><th>Code et lien</th><th>Commandes</th><th>Statut</th></tr></thead><tbody>{affiliates.map((affiliate) => <tr key={affiliate.id}><td><strong>{affiliate.user.name}</strong><span className="admin-table-secondary">{affiliate.user.email}</span><span className="admin-table-secondary">{affiliate.user.whatsapp}</span></td><td><strong>{affiliate.code}</strong><span className="admin-table-secondary">/r/{affiliate.code}</span></td><td>{money(affiliate._count.orders)}</td><td><span className={`admin-status-pill admin-status-${affiliate.status.toLowerCase()}`}>{affiliateLabels[affiliate.status]}</span></td></tr>)}</tbody></table></div>}
+    </section>
+
+    <section aria-labelledby="commissions-title" className="admin-section" id="commissions">
+      <div className="admin-section-heading"><div><p className="section-kicker">Rémunération</p><h2 id="commissions-title">Commissions à verser</h2></div><span className="owner-section-count">{money(pendingCommissions.length)} en attente</span></div>
+      {pendingCommissions.length === 0 ? <div className="admin-empty-state admin-empty-state-compact"><span aria-hidden="true">02</span><div><h3>Aucune commission en attente</h3><p>Les commissions apparaissent après confirmation du paiement d’une commande affiliée.</p></div></div> : <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Affilié</th><th>Commande</th><th>Base</th><th>Commission</th><th>Versement</th></tr></thead><tbody>{pendingCommissions.map((commission) => <tr key={commission.id}><td>{commission.affiliate.user.name}</td><td>{commission.order.customerName}</td><td>{money(commission.order.amountXaf)} FCFA</td><td><strong>{money(commission.amountXaf)} FCFA</strong></td><td><form action={markAffiliateCommissionPaid}><input name="commissionId" type="hidden" value={commission.id} /><button className="button button-primary admin-save-button" type="submit">Marquer versée</button></form></td></tr>)}</tbody></table></div>}
+    </section>
+
+    <section aria-labelledby="sales-title" className="admin-section" id="sales">
+      <div className="admin-section-heading"><div><p className="section-kicker">Suivi des ventes</p><h2 id="sales-title">Commandes récentes</h2></div><span className="owner-section-count">{money(recentOrders.length)} affichée(s)</span></div>
+      <p className="admin-section-description">Confirmez le statut après vérification du paiement. Une commission est créée ou annulée automatiquement en conséquence.</p>
+      {recentOrders.length === 0 ? <div className="admin-empty-state admin-empty-state-compact"><span aria-hidden="true">03</span><div><h3>Aucune commande à afficher</h3><p>Les commandes de la boutique apparaîtront ici.</p></div></div> : <div className="admin-table-wrap"><table className="admin-table admin-payment-table"><thead><tr><th>Commande</th><th>Pack</th><th>Montant</th><th>Affilié</th><th>Paiement</th></tr></thead><tbody>{recentOrders.map((order) => <tr key={order.id}><td><strong>{order.customerName}</strong><span className="admin-table-secondary">{date(order.createdAt)} · {order.customerWhatsapp}</span></td><td>{packLabels[order.packType]}</td><td>{money(order.amountXaf)} FCFA</td><td>{order.affiliate?.user.name ?? "—"}{order.commission && <span className="admin-table-secondary">{money(order.commission.amountXaf)} FCFA · {commissionLabels[order.commission.status]}</span>}</td><td><form action={updateClientOrderPayment} className="admin-inline-form admin-payment-form"><input name="orderId" type="hidden" value={order.id} /><label className="admin-visually-hidden" htmlFor={`payment-${order.id}`}>Paiement pour {order.customerName}</label><select defaultValue={order.paymentStatus} id={`payment-${order.id}`} name="paymentStatus">{Object.entries(paymentLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select><button className="button button-primary admin-save-button" type="submit">Enregistrer</button></form></td></tr>)}</tbody></table></div>}
+    </section>
+  </section>;
 }

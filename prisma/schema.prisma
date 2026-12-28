@@ -16,6 +16,19 @@ enum UserRole {
   SUPER_ADMIN
   TENANT_ADMIN
   OWNER
+  AFFILIATE
+}
+
+enum AffiliateStatus {
+  INVITED
+  ACTIVE
+  SUSPENDED
+}
+
+enum CommissionStatus {
+  PENDING
+  PAID
+  VOID
 }
 
 enum PackType {
@@ -120,6 +133,7 @@ model User {
 
   tenant     Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   ownedPacks Pack[] @relation("PackOwner")
+  affiliate  Affiliate?
 
   @@unique([tenantId, id])
   @@unique([tenantId, whatsapp])
@@ -227,7 +241,7 @@ model ReportMessage {
 
 model Order {
   id               String         @id @default(uuid()) @db.Uuid
-  tenantId         String         @map("tenant_id") @db.Uuid
+  tenantId         String?        @map("tenant_id") @db.Uuid
   customerName     String         @map("customer_name") @db.VarChar(160)
   customerWhatsapp String         @map("customer_whatsapp") @db.VarChar(32)
   customerEmail    String?        @map("customer_email") @db.VarChar(320)
@@ -240,14 +254,50 @@ model Order {
   customLogoKey    String?        @map("custom_logo_key") @db.VarChar(512)
   primaryColor     String?        @map("primary_color") @db.VarChar(7)
   secondaryColor   String?        @map("secondary_color") @db.VarChar(7)
+  affiliateId      String?        @map("affiliate_id") @db.Uuid
   createdAt        DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt        DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
-  packs  Pack[]
+  tenant      Tenant?             @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  affiliate   Affiliate?          @relation(fields: [affiliateId], references: [id], onDelete: SetNull)
+  packs       Pack[]
+  commission  AffiliateCommission?
 
   @@unique([tenantId, id])
   @@index([tenantId, deliveryStatus, createdAt])
   @@index([tenantId, paymentStatus])
   @@map("commandes")
+}
+
+model Affiliate {
+  id        String         @id @default(uuid()) @db.Uuid
+  userId    String         @unique @map("user_id") @db.Uuid
+  code      String         @unique @db.VarChar(24)
+  status    AffiliateStatus @default(INVITED)
+  createdAt DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user        User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  orders      Order[]
+  commissions AffiliateCommission[]
+
+  @@index([status, createdAt])
+  @@map("affiliates")
+}
+
+model AffiliateCommission {
+  id          String          @id @default(uuid()) @db.Uuid
+  affiliateId String          @map("affiliate_id") @db.Uuid
+  orderId     String          @unique @map("order_id") @db.Uuid
+  rateBps     Int             @default(1000) @map("rate_bps")
+  amountXaf   Int             @map("amount_xaf")
+  status      CommissionStatus @default(PENDING)
+  createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  paidAt      DateTime?       @map("paid_at") @db.Timestamptz(3)
+
+  affiliate Affiliate @relation(fields: [affiliateId], references: [id], onDelete: Restrict)
+  order     Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([affiliateId, status, createdAt])
+  @@map("affiliate_commissions")
 }

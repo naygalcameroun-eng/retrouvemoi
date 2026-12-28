@@ -64,6 +64,10 @@ export async function GET(request: NextRequest) {
     return redirectTo(request, "/espace-client?status=invitation-accepted");
   }
 
+  if (profile.role === "AFFILIATE") {
+    return redirectTo(request, "/espace-affilie?status=invitation-accepted");
+  }
+
   if (profile.role !== "OWNER") {
     const { error: signOutError } = await supabase.auth.signOut();
     if (signOutError) {

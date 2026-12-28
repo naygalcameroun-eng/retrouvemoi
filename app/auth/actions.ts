@@ -134,6 +134,10 @@ export async function signInOwner(formData: FormData) {
     redirect("/espace-client");
   }
 
+  if (profile?.role === "AFFILIATE") {
+    redirect("/espace-affilie");
+  }
+
   if (!profile || profile.role !== "OWNER") {
     const { error: signOutError } = await supabase.auth.signOut();
     if (signOutError) {

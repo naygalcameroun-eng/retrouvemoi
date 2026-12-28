@@ -18,7 +18,7 @@ export async function requireSuperAdminSession() {
   const prisma = getPrismaClient();
   const profile = await prisma.user.findUnique({
     where: { authUserId: data.user.id },
-    select: { id: true, name: true, email: true, role: true },
+    select: { id: true, tenantId: true, name: true, email: true, role: true },
   });
 
   if (!profile || profile.role !== "SUPER_ADMIN") {

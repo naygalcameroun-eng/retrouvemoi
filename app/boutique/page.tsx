@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { SiteFooter, SiteHeader } from "../components/site-chrome";
+import { createShopOrder } from "./actions";
 
 export const metadata: Metadata = {
   title: "Boutique — RetrouveMoi",
@@ -39,7 +40,15 @@ const packs = [
   },
 ];
 
-export default function BoutiquePage() {
+export default async function BoutiquePage({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
+  const { status } = await searchParams;
+  const feedback = status === "order-created"
+    ? { tone: "success", text: "La commande a été reçue. Notre équipe vous contactera pour le paiement et la livraison." }
+    : status === "invalid-affiliate-code"
+      ? { tone: "error", text: "Ce code d’affiliation n’est pas valide." }
+      : status === "invalid-order"
+        ? { tone: "error", text: "Vérifie les coordonnées, le pack et la quantité demandée." }
+        : null;
   return (
     <main className="shop-page">
       <SiteHeader />
@@ -102,11 +111,36 @@ export default function BoutiquePage() {
         <aside className="shop-status" aria-label="État de la boutique">
           <span className="shop-status-icon" aria-hidden="true">i</span>
           <p>
-            <strong>Catalogue uniquement pour le moment.</strong>
-            <span>La commande et le paiement en ligne ne sont pas encore disponibles.</span>
+            <strong>Paiement confirmé par notre équipe.</strong>
+            <span>Après votre demande, nous vous contactons pour convenir du règlement et de la livraison.</span>
           </p>
           <Link href="/">En savoir plus <span aria-hidden="true">→</span></Link>
         </aside>
+
+        <section aria-labelledby="shop-order-title" className="shop-order-panel" id="commander">
+          <div>
+            <p className="section-kicker">Commande directe</p>
+            <h2 id="shop-order-title">Commander un pack</h2>
+            <p>Choisissez votre pack et laissez vos coordonnées. Notre équipe vous contactera pour confirmer le paiement et la livraison.</p>
+          </div>
+          <div>
+          {feedback && <p className={`shop-order-feedback shop-order-feedback-${feedback.tone}`} role={feedback.tone === "error" ? "alert" : "status"}>{feedback.text}</p>}
+          <form action={createShopOrder} className="shop-order-form">
+            <label>Votre nom<input autoComplete="name" maxLength={160} name="customerName" required /></label>
+            <label>WhatsApp<input autoComplete="tel" maxLength={32} name="customerWhatsapp" required type="tel" /></label>
+            <label>Adresse e-mail (facultatif)<input autoComplete="email" maxLength={320} name="customerEmail" type="email" /></label>
+            <label>Code promo / affiliation (facultatif)<input autoCapitalize="characters" maxLength={24} name="affiliateCode" /></label>
+            <label>Pack<select defaultValue="SOLO" name="packType">
+              <option value="SOLO">Pack Solo — 1 000 FCFA</option>
+              <option value="STUDENT">Pack Étudiant — 2 000 FCFA</option>
+              <option value="MOTO_TAXI">Pack Moto / Taxi — 3 000 FCFA</option>
+              <option value="FAMILY">Pack Famille — 5 000 FCFA</option>
+            </select></label>
+            <label>Quantité<input defaultValue="1" max="10" min="1" name="quantity" required type="number" /></label>
+            <button className="button button-primary" type="submit">Envoyer ma commande <span aria-hidden="true">→</span></button>
+          </form>
+          </div>
+        </section>
 
         <div className="shop-scan-cta">
           <div className="shop-scan-icon" aria-hidden="true">

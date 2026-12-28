@@ -3206,6 +3206,96 @@ a {
   outline-offset: 2px;
 }
 
+.shop-order-panel {
+  display: grid;
+  grid-template-columns: minmax(210px, 0.7fr) minmax(0, 1.3fr);
+  gap: 28px;
+  margin-top: 30px;
+  padding: 24px;
+  border: 1px solid #e5ebe4;
+  border-radius: 15px;
+  background: #fff;
+}
+
+.shop-order-panel h2 {
+  margin: 0;
+  color: #263d41;
+  font-size: 22px;
+  letter-spacing: -0.04em;
+}
+
+.shop-order-panel > div > p:last-child {
+  color: #718283;
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.shop-order-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.shop-order-form label {
+  display: grid;
+  gap: 6px;
+  color: #53686a;
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.shop-order-form input,
+.shop-order-form select {
+  width: 100%;
+  min-height: 40px;
+  padding: 0 11px;
+  border: 1px solid #dce5dc;
+  border-radius: 7px;
+  background: #fff;
+  color: #31484c;
+  font: inherit;
+  font-size: 12px;
+}
+
+.shop-order-form button {
+  align-self: end;
+  min-height: 40px;
+}
+
+.shop-order-feedback {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.shop-order-feedback-success {
+  background: #f1f8e9;
+  color: #45652d;
+}
+
+.shop-order-feedback-error {
+  background: #fff2ef;
+  color: #a94436;
+}
+
+.affiliate-link-panel {
+  align-items: center;
+}
+
+.affiliate-share-link {
+  margin: 0;
+  padding: 14px;
+  border: 1px solid #dce9c7;
+  border-radius: 9px;
+  background: #f5faeb;
+  color: #405b2d;
+  font-size: 13px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
 .admin-client-submit {
   min-height: 39px;
   justify-self: start;
@@ -3507,6 +3597,16 @@ a {
   }
 
   .admin-client-form {
+    grid-template-columns: 1fr;
+  }
+
+  .shop-order-panel {
+    grid-template-columns: 1fr;
+    gap: 16px;
+    padding: 18px;
+  }
+
+  .shop-order-form {
     grid-template-columns: 1fr;
   }
 
