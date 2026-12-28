@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
+import { Suspense } from "react";
 import { BrandMark, SiteFooter } from "../components/site-chrome";
 import { signOutOwner } from "../auth/actions";
 import { setAffiliatePassword } from "./actions";
@@ -14,7 +15,15 @@ const commissionLabels = { PENDING: "À verser", PAID: "Versée", VOID: "Annulé
 const money = (amount: number) => new Intl.NumberFormat("fr-FR").format(amount);
 const date = (value: Date) => new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium" }).format(value);
 
-export default async function AffiliateDashboard({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
+export default function AffiliateDashboardPage({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
+  return (
+    <Suspense fallback={<main className="auth-page admin-app"><p className="owner-loading">Chargement de l’espace affilié…</p></main>}>
+      <AffiliateDashboard searchParams={searchParams} />
+    </Suspense>
+  );
+}
+
+async function AffiliateDashboard({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
   await connection();
   const { status } = await searchParams;
   const { affiliate, profile, prisma } = await requireAffiliateSession();

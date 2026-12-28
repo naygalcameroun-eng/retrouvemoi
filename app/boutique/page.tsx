@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Suspense } from "react";
 import { SiteFooter, SiteHeader } from "../components/site-chrome";
 import { createShopOrder } from "./actions";
 
@@ -40,15 +41,9 @@ const packs = [
   },
 ];
 
-export default async function BoutiquePage({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
-  const { status } = await searchParams;
-  const feedback = status === "order-created"
-    ? { tone: "success", text: "La commande a été reçue. Notre équipe vous contactera pour le paiement et la livraison." }
-    : status === "invalid-affiliate-code"
-      ? { tone: "error", text: "Ce code d’affiliation n’est pas valide." }
-      : status === "invalid-order"
-        ? { tone: "error", text: "Vérifie les coordonnées, le pack et la quantité demandée." }
-        : null;
+type BoutiquePageProps = { searchParams: Promise<{ status?: string }> };
+
+export default function BoutiquePage({ searchParams }: BoutiquePageProps) {
   return (
     <main className="shop-page">
       <SiteHeader />
@@ -124,7 +119,7 @@ export default async function BoutiquePage({ searchParams }: { searchParams: Pro
             <p>Choisissez votre pack et laissez vos coordonnées. Notre équipe vous contactera pour confirmer le paiement et la livraison.</p>
           </div>
           <div>
-          {feedback && <p className={`shop-order-feedback shop-order-feedback-${feedback.tone}`} role={feedback.tone === "error" ? "alert" : "status"}>{feedback.text}</p>}
+          <Suspense fallback={null}><ShopOrderFeedback searchParams={searchParams} /></Suspense>
           <form action={createShopOrder} className="shop-order-form">
             <label>Votre nom<input autoComplete="name" maxLength={160} name="customerName" required /></label>
             <label>WhatsApp<input autoComplete="tel" maxLength={32} name="customerWhatsapp" required type="tel" /></label>
@@ -183,4 +178,19 @@ export default async function BoutiquePage({ searchParams }: { searchParams: Pro
       <SiteFooter />
     </main>
   );
+}
+
+async function ShopOrderFeedback({ searchParams }: BoutiquePageProps) {
+  const { status } = await searchParams;
+  const feedback = status === "order-created"
+    ? { tone: "success", text: "La commande a été reçue. Notre équipe vous contactera pour le paiement et la livraison." }
+    : status === "invalid-affiliate-code"
+      ? { tone: "error", text: "Ce code d’affiliation n’est pas valide." }
+      : status === "invalid-order"
+        ? { tone: "error", text: "Vérifie les coordonnées, le pack et la quantité demandée." }
+        : null;
+
+  return feedback
+    ? <p className={`shop-order-feedback shop-order-feedback-${feedback.tone}`} role={feedback.tone === "error" ? "alert" : "status"}>{feedback.text}</p>
+    : null;
 }
