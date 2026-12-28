@@ -130,6 +130,10 @@ export async function signInOwner(formData: FormData) {
     redirect("/administration");
   }
 
+  if (profile?.role === "TENANT_ADMIN") {
+    redirect("/espace-client");
+  }
+
   if (!profile || profile.role !== "OWNER") {
     const { error: signOutError } = await supabase.auth.signOut();
     if (signOutError) {

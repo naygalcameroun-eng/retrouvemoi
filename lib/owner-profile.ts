@@ -25,6 +25,44 @@ export async function ensureOwnerProfile(authUser: SupabaseUser) {
     return existingProfile;
   }
 
+  const invitedEmail = authUser.email?.trim().toLowerCase();
+  if (invitedEmail) {
+    const pendingTenantAdmin = await prisma.user.findFirst({
+      where: {
+        email: { equals: invitedEmail, mode: "insensitive" },
+        role: "TENANT_ADMIN",
+        authUserId: null,
+      },
+      include: { tenant: true },
+    });
+
+    if (pendingTenantAdmin) {
+      if (!authUser.email_confirmed_at && !authUser.confirmed_at) {
+        throw new Error("The B2B invitation email must be confirmed before profile linking.");
+      }
+
+      await prisma.user.updateMany({
+        where: {
+          id: pendingTenantAdmin.id,
+          email: { equals: invitedEmail, mode: "insensitive" },
+          role: "TENANT_ADMIN",
+          authUserId: null,
+        },
+        data: { authUserId: authUser.id },
+      });
+
+      const linkedProfile = await prisma.user.findUnique({
+        where: { authUserId: authUser.id },
+        include: { tenant: true },
+      });
+      if (linkedProfile) {
+        return linkedProfile;
+      }
+
+      throw new Error("The B2B invitation could not be linked to the authenticated account.");
+    }
+  }
+
   const identity = validateOwnerIdentity({
     name: getMetadataString(authUser.user_metadata, "name"),
     email: authUser.email,

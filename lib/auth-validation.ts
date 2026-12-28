@@ -25,6 +25,20 @@ export type OwnerRegistrationValidation =
   | { ok: true; value: OwnerRegistration }
   | { ok: false; reason: "name" | "email" | "whatsapp" | "password" | "password_mismatch" };
 
+export const ADMIN_CLIENT_PLANS = ["SAAS_MONTHLY", "PARTNERSHIP", "CUSTOM"] as const;
+
+export type AdminClientRegistration = {
+  companyName: string;
+  contactName: string;
+  email: string;
+  whatsapp: string;
+  plan: (typeof ADMIN_CLIENT_PLANS)[number];
+};
+
+export type AdminClientRegistrationResult =
+  | { ok: true; value: AdminClientRegistration }
+  | { ok: false; reason: "company" | "name" | "email" | "whatsapp" | "plan" };
+
 export function validateOwnerContact(input: {
   name: unknown;
   whatsapp: unknown;
@@ -61,6 +75,44 @@ export function validateOwnerIdentity(input: {
   }
 
   return { ok: true, value: { ...contact.value, email } };
+}
+
+export function validateAdminClientRegistration(input: {
+  companyName: unknown;
+  contactName: unknown;
+  email: unknown;
+  whatsapp: unknown;
+  plan: unknown;
+}): AdminClientRegistrationResult {
+  const companyName = typeof input.companyName === "string" ? input.companyName.trim() : "";
+  if (companyName.length < 2 || companyName.length > 120) {
+    return { ok: false, reason: "company" };
+  }
+
+  const identity = validateOwnerIdentity({
+    name: input.contactName,
+    email: input.email,
+    whatsapp: input.whatsapp,
+  });
+  if (!identity.ok) {
+    return identity;
+  }
+
+  const plan = ADMIN_CLIENT_PLANS.find((allowedPlan) => allowedPlan === input.plan);
+  if (!plan) {
+    return { ok: false, reason: "plan" };
+  }
+
+  return {
+    ok: true,
+    value: {
+      companyName,
+      contactName: identity.value.name,
+      email: identity.value.email,
+      whatsapp: identity.value.whatsapp,
+      plan,
+    },
+  };
 }
 
 export function validateOwnerRegistration(input: {

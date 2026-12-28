@@ -60,6 +60,10 @@ export async function GET(request: NextRequest) {
     return redirectTo(request, "/administration");
   }
 
+  if (profile.role === "TENANT_ADMIN") {
+    return redirectTo(request, "/espace-client?status=invitation-accepted");
+  }
+
   if (profile.role !== "OWNER") {
     const { error: signOutError } = await supabase.auth.signOut();
     if (signOutError) {

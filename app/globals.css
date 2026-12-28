@@ -3144,6 +3144,116 @@ a {
   color: #8d3935;
 }
 
+.admin-client-onboarding {
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+  gap: 25px;
+  margin: 20px 0 25px;
+  padding: 22px;
+  border: 1px solid #e5ebe4;
+  border-radius: 13px;
+  background: #fff;
+}
+
+.admin-client-onboarding h3 {
+  margin: 1px 0 0;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.admin-client-onboarding > div > p {
+  max-width: 380px;
+  margin: 8px 0 0;
+  color: #718283;
+  font-size: 11px;
+  line-height: 1.7;
+}
+
+.admin-client-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+  gap: 13px;
+}
+
+.admin-client-form-field {
+  display: grid;
+  gap: 6px;
+}
+
+.admin-client-form-field label {
+  color: #53686a;
+  font-size: 10px;
+  font-weight: 650;
+}
+
+.admin-client-form-field input,
+.admin-client-form-field select {
+  width: 100%;
+  min-height: 39px;
+  padding: 0 11px;
+  border: 1px solid #dce5dc;
+  border-radius: 7px;
+  background: #fff;
+  color: #31484c;
+  font: inherit;
+  font-size: 11px;
+}
+
+.admin-client-form-field input:focus-visible,
+.admin-client-form-field select:focus-visible {
+  outline: 2px solid #83a953;
+  outline-offset: 2px;
+}
+
+.admin-client-submit {
+  min-height: 39px;
+  justify-self: start;
+  padding: 0 15px;
+  font-size: 11px;
+}
+
+.client-subscription-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  margin-top: 26px;
+  padding: 17px 19px;
+  border: 1px solid #eedfc2;
+  border-radius: 11px;
+  background: #fffaf0;
+}
+
+.client-subscription-notice strong {
+  color: #735d2c;
+  font-size: 12px;
+}
+
+.client-subscription-notice p {
+  margin: 5px 0 0;
+  color: #7d765f;
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.client-subscription-active {
+  border-color: #dce9c7;
+  background: #f5faeb;
+}
+
+.client-subscription-active strong {
+  color: #557a31;
+}
+
+.client-subscription-active p {
+  color: #66775a;
+}
+
+.admin-password-form {
+  max-width: 740px;
+}
+
 .admin-section-heading {
   display: flex;
   align-items: end;
@@ -3388,6 +3498,21 @@ a {
 
   .admin-empty-state {
     padding: 18px;
+  }
+
+  .admin-client-onboarding {
+    grid-template-columns: 1fr;
+    gap: 17px;
+    padding: 18px;
+  }
+
+  .admin-client-form {
+    grid-template-columns: 1fr;
+  }
+
+  .client-subscription-notice {
+    align-items: start;
+    flex-direction: column;
   }
 
   .admin-payment-form {

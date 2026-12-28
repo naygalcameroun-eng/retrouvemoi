@@ -28,6 +28,10 @@ export async function requireOwnerSession(options?: { redirectTo?: string }) {
     redirect("/administration");
   }
 
+  if (profile?.role === "TENANT_ADMIN") {
+    redirect("/espace-client");
+  }
+
   if (!profile || profile.role !== "OWNER") {
     redirect("/connexion?status=forbidden");
   }

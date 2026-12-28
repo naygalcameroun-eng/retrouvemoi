@@ -7,8 +7,8 @@ import { signInOwner } from "../auth/actions";
 import { getSafeOwnerReturnPath } from "@/lib/owner-redirect";
 
 export const metadata: Metadata = {
-  title: "Connexion propriétaire — RetrouveMoi",
-  description: "Connectez-vous à votre espace propriétaire RetrouveMoi.",
+  title: "Connexion — RetrouveMoi",
+  description: "Connectez-vous à votre espace propriétaire ou professionnel RetrouveMoi.",
 };
 
 type LoginPageProps = {
@@ -21,9 +21,9 @@ export default function LoginPage({ searchParams }: LoginPageProps) {
       <SiteHeader />
       <section className="auth-content auth-content-login section-wrap">
         <div className="auth-intro">
-          <p className="section-kicker">Espace propriétaire</p>
+          <p className="section-kicker">Espace RetrouveMoi</p>
           <h1>Retrouvez vos badges au même endroit.</h1>
-          <p>Connectez-vous pour accéder à votre espace propriétaire RetrouveMoi.</p>
+          <p>Connectez-vous pour accéder à votre espace RetrouveMoi.</p>
         </div>
 
         <div className="auth-card">
@@ -57,7 +57,7 @@ async function LoginSwitch({ searchParams }: LoginPageProps) {
 
   return (
     <p className="auth-switch">
-      Pas encore de compte ? <Link href={signupHref}>Créer un compte</Link>
+      Vous êtes propriétaire et n’avez pas encore de compte ? <Link href={signupHref}>Créer un compte</Link>
     </p>
   );
 }

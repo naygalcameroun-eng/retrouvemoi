@@ -4,7 +4,11 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { BrandMark, SiteFooter } from "../components/site-chrome";
 import { signOutOwner } from "../auth/actions";
-import { updateClientOrderPayment, updateClientSubscription } from "./actions";
+import {
+  inviteB2BClient,
+  updateClientOrderPayment,
+  updateClientSubscription,
+} from "./actions";
 import { requireSuperAdminSession } from "@/lib/super-admin-session";
 
 export const metadata: Metadata = {
@@ -18,6 +22,13 @@ type AdminPageProps = {
 
 const feedbackMessages: Record<string, { tone: "success" | "error"; text: string }> = {
   "bootstrap-complete": { tone: "success", text: "Le compte est maintenant Super Admin. Supprime les variables temporaires d’amorçage de Vercel." },
+  "client-invited": { tone: "success", text: "Le client B2B a été créé et son invitation a été envoyée. Son accès reste suspendu jusqu’à l’activation de l’abonnement." },
+  "client-invite-pending": { tone: "error", text: "Le profil client est créé, mais Supabase n’a pas confirmé l’envoi de l’invitation. Vérifie l’utilisateur dans Supabase Auth avant de réessayer." },
+  "client-invite-configuration": { tone: "error", text: "L’invitation nécessite l’URL du site, la configuration Supabase et SUPABASE_SERVICE_ROLE_KEY côté serveur." },
+  "client-invite-failed": { tone: "error", text: "Supabase a refusé l’invitation. Aucun nouveau client n’a été conservé; vérifie l’adresse e-mail et la configuration Auth." },
+  "client-invite-link-failed": { tone: "error", text: "Le compte d’authentification existe, mais son profil client n’a pas pu être lié. Ne renvoie pas une deuxième invitation; vérifie les comptes dans Supabase Auth." },
+  "invalid-client-details": { tone: "error", text: "Vérifie le nom de l’entreprise, le contact, son e-mail, son numéro WhatsApp et l’offre sélectionnée." },
+  "client-email-in-use": { tone: "error", text: "Cette adresse e-mail est déjà associée à un compte RetrouveMoi." },
   "subscription-updated": { tone: "success", text: "L’abonnement et l’accès du client ont été mis à jour." },
   "payment-updated": { tone: "success", text: "Le statut du paiement a été mis à jour." },
   "client-not-found": { tone: "error", text: "Ce client B2B n’est pas disponible." },
@@ -136,7 +147,7 @@ async function AdminDashboard({ searchParams }: AdminPageProps) {
       include: {
         users: {
           where: { role: "TENANT_ADMIN" },
-          select: { name: true, email: true },
+          select: { name: true, email: true, authUserId: true },
           orderBy: { createdAt: "asc" },
           take: 1,
         },
@@ -218,14 +229,52 @@ async function AdminDashboard({ searchParams }: AdminPageProps) {
         <p className="admin-section-description">
           Chaque client est isolé dans son tenant. La modification du statut d’abonnement active ou suspend son accès.
         </p>
+        <div className="admin-client-onboarding">
+          <div>
+            <h3>Inviter un client professionnel</h3>
+            <p>
+              Le contact recevra un lien d’invitation par e-mail. Le compte démarre en attente et reste suspendu
+              jusqu’à l’activation de son abonnement.
+            </p>
+          </div>
+          <form action={inviteB2BClient} className="admin-client-form">
+            <div className="admin-client-form-field">
+              <label htmlFor="client-company-name">Nom de l’entreprise</label>
+              <input autoComplete="organization" id="client-company-name" maxLength={120} name="companyName" required />
+            </div>
+            <div className="admin-client-form-field">
+              <label htmlFor="client-contact-name">Nom du contact administrateur</label>
+              <input autoComplete="name" id="client-contact-name" maxLength={160} name="contactName" required />
+            </div>
+            <div className="admin-client-form-field">
+              <label htmlFor="client-email">E-mail professionnel</label>
+              <input autoComplete="email" id="client-email" maxLength={320} name="email" required type="email" />
+            </div>
+            <div className="admin-client-form-field">
+              <label htmlFor="client-whatsapp">WhatsApp du contact</label>
+              <input autoComplete="tel" id="client-whatsapp" maxLength={32} name="whatsapp" required type="tel" />
+            </div>
+            <div className="admin-client-form-field">
+              <label htmlFor="client-plan">Offre initiale</label>
+              <select defaultValue="SAAS_MONTHLY" id="client-plan" name="plan" required>
+                {Object.entries(planLabels).map(([value, label]) => (
+                  <option key={value} value={value}>{label}</option>
+                ))}
+              </select>
+            </div>
+            <button className="button button-primary admin-client-submit" type="submit">
+              Créer le compte et envoyer l’invitation
+            </button>
+          </form>
+        </div>
         {clients.length === 0 ? (
           <div className="admin-empty-state">
             <span aria-hidden="true">01</span>
             <div>
               <h3>Aucun compte client B2B pour le moment</h3>
               <p>
-                Les espaces propriétaires existants ne sont pas comptés comme clients SaaS. La création et l’invitation
-                des comptes B2B seront ajoutées dans la prochaine étape.
+                Les espaces propriétaires existants ne sont pas comptés comme clients SaaS. Les nouveaux comptes
+                professionnels apparaîtront ici après leur invitation.
               </p>
             </div>
           </div>
@@ -254,6 +303,11 @@ async function AdminDashboard({ searchParams }: AdminPageProps) {
                         <span className="admin-table-secondary">
                           {tenantAdmin?.email ?? tenantAdmin?.name ?? "Contact non renseigné"}
                         </span>
+                        {tenantAdmin && (
+                          <span className="admin-table-secondary">
+                            {tenantAdmin.authUserId ? "Compte d’authentification lié" : "Invitation à vérifier"}
+                          </span>
+                        )}
                         <span className="admin-table-secondary">Créé le {formatDate(client.createdAt)}</span>
                       </td>
                       <td>
